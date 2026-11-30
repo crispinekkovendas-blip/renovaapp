@@ -1,3 +1,4 @@
+import { requireSession } from "@/lib/auth";
 import Link from "next/link";
 import { Suspense } from "react";
 import { sql } from "@/lib/db";
@@ -14,6 +15,8 @@ export default async function PatientsPage({
 }: {
   searchParams: Promise<{ q?: string }>;
 }) {
+  // Cada página confere o acesso: o layout sozinho não protege (ver src/middleware.ts).
+  await requireSession();
   const params = await searchParams;
   const q = (params.q ?? "").trim();
 

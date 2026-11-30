@@ -1,3 +1,4 @@
+import { requireSession } from "@/lib/auth";
 import Link from "next/link";
 import { sql } from "@/lib/db";
 import type { AppointmentStatus, Professional } from "@/lib/db";
@@ -29,6 +30,8 @@ export default async function AgendaSemanaPage({
 }: {
   searchParams: Promise<{ date?: string; prof?: string }>;
 }) {
+  // Cada página confere o acesso: o layout sozinho não protege (ver src/middleware.ts).
+  await requireSession();
   const params = await searchParams;
   const today = todayISO();
   const anchor = dateParam(params.date, today);

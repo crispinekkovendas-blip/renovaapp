@@ -1,3 +1,4 @@
+import { requireSession } from "@/lib/auth";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { sql } from "@/lib/db";
@@ -11,6 +12,8 @@ export default async function PatientAiSummaryPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
+  // Cada página confere o acesso: o layout sozinho não protege (ver src/middleware.ts).
+  await requireSession();
   const { id } = await params;
   const patientId = Number(id);
   if (!Number.isFinite(patientId)) notFound();

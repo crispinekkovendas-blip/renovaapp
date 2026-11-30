@@ -1,3 +1,4 @@
+import { requireSession } from "@/lib/auth";
 import Link from "next/link";
 import { sql } from "@/lib/db";
 import { dismissRecallAction } from "@/lib/actions";
@@ -34,6 +35,8 @@ export default async function RetornosPage({
 }: {
   searchParams: Promise<{ ok?: string; erro?: string }>;
 }) {
+  // Cada página confere o acesso: o layout sozinho não protege (ver src/middleware.ts).
+  await requireSession();
   // O "tratado" (com o Desfazer) aparece pelo aviso geral do app — ver lib/flash.ts.
   const { erro } = await searchParams;
   const today = todayISO();

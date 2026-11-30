@@ -1,3 +1,4 @@
+import { requireRole } from "@/lib/auth";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PrintButton } from "@/components/print-button";
@@ -5,6 +6,8 @@ import { ReciboSheet, loadRecibo } from "@/components/financeiro/recibo-sheet";
 
 /** Recibo de um pagamento recebido, para imprimir (sessão exigida pelo layout). */
 export default async function ReceiptPage({ params }: { params: Promise<{ paymentId: string }> }) {
+  // Cada página confere o acesso: o layout sozinho não protege (ver src/middleware.ts).
+  await requireRole("admin", "recepcao");
   const { paymentId } = await params;
   const payId = Number(paymentId);
   if (!Number.isFinite(payId)) notFound();

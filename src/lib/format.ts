@@ -4,8 +4,16 @@ export function moneyBR(cents: number): string {
   return (cents / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 }
 
+/**
+ * "R$ 1.250,50", "250", "1.250" (milhar) e também "250.50" / "150.00": sem
+ * vírgula, um ponto seguido de 1 ou 2 dígitos no fim é decimal. Até 29/11/2026
+ * todo ponto era milhar, e "250.50" virava R$ 25.050,00.
+ */
 export function parseMoneyBR(input: string): number {
-  const cleaned = input.replace(/[R$\s.]/g, "").replace(",", ".");
+  let cleaned = input.replace(/[R$\s]/g, "");
+  if (cleaned.includes(",")) cleaned = cleaned.replace(/\./g, "").replace(",", ".");
+  else if (/\.\d{1,2}$/.test(cleaned)) cleaned = cleaned.replace(/\.(?=.*\.)/g, "");
+  else cleaned = cleaned.replace(/\./g, "");
   const value = Number.parseFloat(cleaned);
   if (!Number.isFinite(value) || value < 0) return 0;
   return Math.round(value * 100);

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { sql } from "@/lib/db";
 import type { Patient } from "@/lib/db";
-import { getSession } from "@/lib/auth";
+import { requireSession } from "@/lib/auth";
 import { fmtDate, fmtDateLong, moneyBR, monthISO, nowHHMM, todayISO } from "@/lib/format";
 import { EmptyState, SectionTitle } from "@/components/ui";
 import { IconCalendar, IconClock, IconFileText, IconUsers } from "@/components/icons";
@@ -24,12 +24,13 @@ import { countDigitalDocuments } from "@/lib/documents-db";
  * fim. Dinheiro só para admin/recepção.
  */
 export default async function DashboardPage() {
+  // Cada página confere o acesso: o layout sozinho não protege (ver src/middleware.ts).
+  const session = await requireSession();
   const today = todayISO();
   const month = monthISO();
 
   // Tudo independente: uma ida só ao banco, em paralelo.
   const [
-    session,
     todayAppointments,
     [{ n: patientCount }],
     [{ total: monthRevenue }],
@@ -39,7 +40,6 @@ export default async function DashboardPage() {
     [clinicRow],
     digitalDocuments,
   ] = await Promise.all([
-    getSession(),
     sql<TodayAppointment>`
       SELECT a.id, a.start_time, a.status, a.procedure, a.patient_id, a.professional_id,
         p.name AS patient_name, pr.name AS professional_name, pr.color AS professional_color
@@ -62,8 +62,7 @@ export default async function DashboardPage() {
     // Papelômetro: documentos e receitas digitais emitidos. Calculado, nunca guardado.
     countDigitalDocuments(),
   ]);
-  // O layout (app) já barra quem não tem sessão.
-  const { name: userName, role, professionalId } = session!;
+  const { name: userName, role, professionalId } = session;
   const isAdmin = role === "admin";
   const showsMoney = role !== "profissional";
   const folhas = digitalDocuments ?? 0;

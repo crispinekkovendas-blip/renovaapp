@@ -1,3 +1,4 @@
+import { requireRole } from "@/lib/auth";
 import Link from "next/link";
 import { sql } from "@/lib/db";
 import { simulateStartAction } from "@/lib/actions-whatsapp";
@@ -21,6 +22,8 @@ const MODE_TEXT = {
 } as const;
 
 export default async function SimuladorPage({ searchParams }: { searchParams: Promise<{ erro?: string }> }) {
+  // Cada página confere o acesso: o layout sozinho não protege (ver src/middleware.ts).
+  await requireRole("admin", "profissional");
   const { erro } = await searchParams;
   const [ctx, recent] = await Promise.all([
     loadContext(),

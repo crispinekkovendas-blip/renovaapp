@@ -1,3 +1,4 @@
+import { requireRole } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import { fmtMonthLong, moneyBR, monthISO } from "@/lib/format";
 import { EmptyState, PageHeader, SectionTitle, StatCard } from "@/components/ui";
@@ -43,6 +44,8 @@ export default async function ReportsPage({
 }: {
   searchParams: Promise<{ mes?: string }>;
 }) {
+  // Cada página confere o acesso: o layout sozinho não protege (ver src/middleware.ts).
+  await requireRole("admin");
   const params = await searchParams;
   const month = monthFromParam(params.mes, monthISO());
 

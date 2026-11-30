@@ -1,3 +1,4 @@
+import { requireRole } from "@/lib/auth";
 import Link from "next/link";
 import { sql } from "@/lib/db";
 import { fmtDate, fmtMonthLong, moneyBR, monthISO } from "@/lib/format";
@@ -21,6 +22,8 @@ export default async function InsuranceBillingPage({
 }: {
   searchParams: Promise<{ mes?: string }>;
 }) {
+  // Cada página confere o acesso: o layout sozinho não protege (ver src/middleware.ts).
+  await requireRole("admin", "recepcao");
   const params = await searchParams;
   const month = monthFromParam(params.mes, monthISO());
 

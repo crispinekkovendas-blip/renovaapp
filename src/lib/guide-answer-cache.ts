@@ -1,5 +1,6 @@
 import { sql } from "./db.ts";
 import { stem, tokens } from "./smart-search.ts";
+import { searchKey } from "./normalize.ts";
 import { guideChunks } from "./emergency-guide/chunks.ts";
 import { textHash } from "./emergency-guide/vectors.ts";
 import { CONDITION_TERMS, allTermsOf } from "./clinical-terms.ts";
@@ -34,9 +35,28 @@ export function questionNumbers(question: string): string[] {
 }
 
 /**
+ * Palavras que a busca ignora (stopwords de smart-search) mas que mudam a
+ * resposta: "com"/"sem" ("dor torácica com supra" × "sem supra"), unidades
+ * ("em mg" × "em mL", "20 kg" × "20 mg") e prazos. Até 29/11/2026 ficavam
+ * fora da chave, e a resposta de uma servia para a outra.
+ */
+const MARKERS = new Set("com sem mg ml mcg ui kg g gota gotas dia dias hora horas ate apos".split(" "));
+
+/** Os marcadores da pergunta, soltos ("20 kg") ou grudados no número ("20kg", "0,5mg"). */
+export function questionMarkers(question: string): string[] {
+  const found = new Set<string>();
+  for (const word of searchKey(question).split(" ")) {
+    if (MARKERS.has(word)) found.add(word);
+    const unit = /^\d+([a-z]+)$/.exec(word)?.[1];
+    if (unit && MARKERS.has(unit)) found.add(unit);
+  }
+  return [...found].sort();
+}
+
+/**
  * A chave da pergunta: radicais das palavras que importam, ordenados, mais
- * os números. Pergunta curta demais (menos de 2 palavras) não entra na
- * memória — "dose?" sozinho é ambíguo.
+ * os números e os marcadores. Pergunta curta demais (menos de 2 palavras) não
+ * entra na memória — "dose?" sozinho é ambíguo.
  */
 export function questionKey(question: string): string | null {
   const words = [
@@ -47,7 +67,7 @@ export function questionKey(question: string): string | null {
     ),
   ].sort();
   if (words.length < 2) return null;
-  return `${words.join(" ")}|${questionNumbers(question).join(" ")}`;
+  return `${words.join(" ")}|${questionNumbers(question).join(" ")}|${questionMarkers(question).join(" ")}`;
 }
 
 let version: string | null = null;

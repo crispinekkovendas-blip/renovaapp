@@ -210,6 +210,12 @@ test("memória: pergunta parecida mas clinicamente diferente NUNCA reaproveita",
     ["dose de ceftriaxona na meningite", "dose de ceftriaxona na pielonefrite"],
     ["adrenalina anafilaxia criança 20 kg", "adrenalina anafilaxia criança 30 kg"],
     ["adrenalina 0,5 mg", "adrenalina 0,3 mg"],
+    // "com"/"sem" e unidades são stopwords da busca, mas mudam a resposta (até 29/11/2026 davam a mesma chave).
+    ["dor torácica com supra de ST", "dor torácica sem supra de ST"],
+    ["dipirona em criança com alergia", "dipirona em criança sem alergia"],
+    ["dose de amoxicilina em mg", "dose de amoxicilina em mL"],
+    ["paracetamol criança 20 kg", "paracetamol criança 20 mg"],
+    ["paracetamol criança 20kg", "paracetamol criança 20mg"],
   ];
   for (const [a, b] of different) {
     const [ka, kb] = [questionKey(a), questionKey(b)];

@@ -14,6 +14,15 @@ test("parseMoneyBR", () => {
   assert.equal(parseMoneyBR("R$ 1.250,50"), 125050);
   assert.equal(parseMoneyBR("250"), 25000);
   assert.equal(parseMoneyBR(""), 0);
+  // Ponto decimal à moda americana (até 29/11/2026 "250.50" virava R$ 25.050,00).
+  assert.equal(parseMoneyBR("250.50"), 25050);
+  assert.equal(parseMoneyBR("150.00"), 15000);
+  assert.equal(parseMoneyBR("99.9"), 9990);
+  assert.equal(parseMoneyBR("1.250.50"), 125050);
+  // Ponto com três dígitos depois continua sendo milhar.
+  assert.equal(parseMoneyBR("1.250"), 125000);
+  assert.equal(parseMoneyBR("R$ 12.000"), 1200000);
+  assert.equal(parseMoneyBR("250,5"), 25050);
   assert.equal(parseMoneyBR("-10"), 0);
 });
 

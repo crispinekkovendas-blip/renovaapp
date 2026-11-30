@@ -1,3 +1,4 @@
+import { requireSession } from "@/lib/auth";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { sql } from "@/lib/db";
@@ -23,6 +24,8 @@ export default async function PrintDocumentPage({
   params: Promise<{ id: string; encounterId: string }>;
   searchParams: Promise<{ tipo?: string }>;
 }) {
+  // Cada página confere o acesso: o layout sozinho não protege (ver src/middleware.ts).
+  await requireSession();
   const [{ id, encounterId }, { tipo }] = await Promise.all([params, searchParams]);
   const patientId = Number(id);
   const encId = Number(encounterId);

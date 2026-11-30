@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { requireSession } from "@/lib/auth";
+import { requireRole } from "@/lib/auth";
 import { documentsReady, listAllTemplates, listTemplates } from "@/lib/documents-db";
 import { DOCUMENT_LIBRARY } from "@/lib/document-library";
 import { PageHeader, SectionTitle } from "@/components/ui";
@@ -21,7 +21,9 @@ export default async function TemplatesPage({
 }: {
   searchParams: Promise<{ ok?: string; erro?: string; editar?: string; novo?: string; n?: string }>;
 }) {
-  const [session, query, ready] = await Promise.all([requireSession(), searchParams, documentsReady()]);
+  // Cada página confere o acesso: o layout sozinho não protege (ver src/middleware.ts).
+  const session = await requireRole("admin", "profissional");
+  const [query, ready] = await Promise.all([searchParams, documentsReady()]);
   const templates = ready
     ? session.role === "admin"
       ? await listAllTemplates()

@@ -1,3 +1,4 @@
+import { requireSession } from "@/lib/auth";
 import Link from "next/link";
 import { sql } from "@/lib/db";
 import type { Appointment, Patient, Professional, WaitlistEntry } from "@/lib/db";
@@ -17,6 +18,8 @@ export default async function AgendaPage({
 }: {
   searchParams: Promise<{ date?: string; erro?: string; prof?: string }>;
 }) {
+  // Cada página confere o acesso: o layout sozinho não protege (ver src/middleware.ts).
+  await requireSession();
   const params = await searchParams;
   const date = dateParam(params.date, todayISO());
   // Filtro de profissional da lista do celular (no desktop a grade já mostra todos lado a lado).

@@ -1,3 +1,4 @@
+import { requireSession } from "@/lib/auth";
 import Link from "next/link";
 import { sql } from "@/lib/db";
 import type { AppointmentStatus } from "@/lib/db";
@@ -27,6 +28,8 @@ export default async function LembretesPage({
 }: {
   searchParams: Promise<{ date?: string }>;
 }) {
+  // Cada página confere o acesso: o layout sozinho não protege (ver src/middleware.ts).
+  await requireSession();
   const params = await searchParams;
   const tomorrow = addDaysISO(todayISO(), 1);
   const date = dateParam(params.date, tomorrow);

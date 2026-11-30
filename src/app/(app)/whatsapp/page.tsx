@@ -1,3 +1,4 @@
+import { requireRole } from "@/lib/auth";
 import Link from "next/link";
 import { sql } from "@/lib/db";
 import { moneyBR } from "@/lib/format";
@@ -40,6 +41,8 @@ const GROUPS: ReadonlyArray<{ title: string; hint: string; stages: Stage[] }> = 
 ];
 
 export default async function WhatsappPage({ searchParams }: { searchParams: Promise<{ ok?: string; erro?: string }> }) {
+  // Cada página confere o acesso: o layout sozinho não protege (ver src/middleware.ts).
+  await requireRole("admin", "profissional");
   const { ok, erro } = await searchParams;
   const rows = await sql<Row>`
     SELECT c.id, c.stage, c.triage, c.bot_paused, c.last_error, c.price_cents, c.updated_at,
