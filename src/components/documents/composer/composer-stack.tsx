@@ -2,7 +2,7 @@
 
 import { memo, useState } from "react";
 import type { Dispatch, SetStateAction } from "react";
-import { MAX_COMPOSER_ITEMS, itemSummary } from "@/lib/composer";
+import { MAX_COMPOSER_ITEMS, canEditItem, itemSummary } from "@/lib/composer";
 import type { ComposerItem } from "@/lib/composer";
 import { canNudge, moveItem, nudge } from "@/lib/reorder";
 import { IconChevron, IconPencil, IconTrash } from "./icons";
@@ -206,15 +206,17 @@ const StackList = memo(function StackList({
             >
               <IconChevron className="h-4 w-4" />
             </button>
-            <button
-              type="button"
-              onClick={() => onEdit(item)}
-              className={`${ROUND_BTN} text-pine-700 hover:bg-pine-50`}
-              aria-label={`Editar ${item.title}`}
-              title="Editar"
-            >
-              <IconPencil className="h-4 w-4" />
-            </button>
+            {canEditItem(item) ? (
+              <button
+                type="button"
+                onClick={() => onEdit(item)}
+                className={`${ROUND_BTN} text-pine-700 hover:bg-pine-50`}
+                aria-label={`Editar ${item.title}`}
+                title="Editar"
+              >
+                <IconPencil className="h-4 w-4" />
+              </button>
+            ) : null}
             <button
               type="button"
               onClick={() => onRemove(item.code)}

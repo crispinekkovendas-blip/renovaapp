@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState, useTransition } from "react";
 import type { Dispatch, SetStateAction } from "react";
 import { useRouter } from "next/navigation";
 import { saveProtocolAction, savePrescriptionProtocolAction } from "@/lib/actions-documents";
-import { appendItems, parseItems, serializeItems } from "@/lib/composer";
+import { mergeStacks, parseItems, serializeItems } from "@/lib/composer";
 import type { ComposerItem } from "@/lib/composer";
 import { serializeItems as serializePrescription } from "@/lib/prescription";
 import type { PrescriptionItem } from "@/lib/prescription";
@@ -32,15 +32,7 @@ export function useStoredStack(
     } catch {
       // Sem sessionStorage (janela privada, bloqueio): a pilha vive só nesta página.
     }
-    if (saved.length > 0) {
-      setItems((current) => {
-        const known = new Set(saved.map((item) => item.code));
-        return appendItems(
-          saved,
-          current.filter((item) => !known.has(item.code))
-        );
-      });
-    }
+    if (saved.length > 0) setItems((current) => mergeStacks(saved, current));
     setHydrated(true);
     // As sementes já viraram itens (e estão guardadas): tira ?from e ?modelo da URL
     // para um F5, ou a volta do Perfil, não acrescentá-las de novo.

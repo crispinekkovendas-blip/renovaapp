@@ -69,7 +69,7 @@ test("pacote do app: as três abas, ids únicos e iguais aos da busca e das cita
   // O Guia de ortopedia vai inteiro, com a busca própria e a consulta guiada apontando para tópicos reais.
   const orto = bundle.ortopedia;
   assert.equal(orthoTopics.length, 54);
-  assert.equal(orto.revision.current, 3);
+  assert.equal(orto.revision.current, 4);
   assert.deepEqual(new Set(orto.search.docs.map((d) => d.id)), new Set(orthoTopics.map((t) => t.id)));
   assert.deepEqual(new Set(orto.search.items.map((d) => d.id)), new Set(orthoTopics.map((t) => t.id)));
   for (const t of orthoTopics) assert.equal(t.id, `ortopedia:${t.slug}`);
@@ -80,7 +80,9 @@ test("pacote do app: as três abas, ids únicos e iguais aos da busca e das cita
     assert.ok(orthoSlugs.has(c.slug), c.slug);
     assert.ok(c.concise[0].parts.some((p) => p.k !== "eq"), `${c.slug}: diff vazio`);
   }
-  assert.ok(orthoTopics.find((t) => t.slug === "lombalgia-aguda").revised >= 2, "lombalgia herda as mudanças das receitas de base");
+  // A receita compartilhada marca todos os tópicos que a usam (4ª revisão: a dipirona das crianças).
+  assert.equal(orthoTopics.find((t) => t.slug === "pronacao-dolorosa").revised, 1, "pronação herda a mudança da dipirona");
+  assert.equal(orthoTopics.find((t) => t.slug === "lombalgia-aguda").revised, 0, "a 4ª revisão não toca a lombalgia");
 
   // Os grupos do aviso de revisão apontam para itens que existem.
   const all = new Set(ids);

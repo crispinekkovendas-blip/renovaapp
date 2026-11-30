@@ -1,8 +1,8 @@
 import { defaultFieldValues, fieldsFor, normalizeSubkind } from "./documents.ts";
 import type { AtestadoSubkind, DocumentFieldValues, DocumentKind, FieldKey } from "./documents.ts";
-import { resolveTemplateText } from "./composer.ts";
+import { prescriptionToItems, resolveTemplateText } from "./composer.ts";
 import type { ComposerItem, ComposerTemplate } from "./composer.ts";
-import { printableDocuments, serializeItems as serializePrescription } from "./prescription.ts";
+import { printableDocuments } from "./prescription.ts";
 import type { PrescriptionDocument, PrescriptionItem } from "./prescription.ts";
 
 /**
@@ -187,27 +187,8 @@ export function composerReducer(state: ComposerState, action: ComposerAction): C
 
 /* ---------- Receituário ---------- */
 
-/**
- * O receituário vira **vários** itens: a Portaria SVS/MS 344/98 não deixa
- * dipirona e amoxicilina no mesmo papel, e a tarja preta nem entra
- * (`printableDocuments` já a exclui). Cada documento ganha o seu código.
- */
-export function prescriptionToItems(
-  docs: ReadonlyArray<PrescriptionDocument>,
-  newCode: () => string
-): ComposerItem[] {
-  return docs.map((doc): ComposerItem => ({
-    kind: "receituario",
-    subkind: null,
-    template_id: null,
-    title: doc.label,
-    body: doc.body,
-    // O corpo é derivado da lista; o servidor não deve refazê-lo por modelo.
-    body_auto: "0",
-    fields: { medicamentos: serializePrescription(doc.items) },
-    code: newCode(),
-  }));
-}
+// Mora em composer.ts (Renovar e protocolos também refazem o receituário); segue exportado daqui.
+export { prescriptionToItems };
 
 /** O resumo do receituário: em quantos documentos sai e com quantos medicamentos. */
 export function prescriptionSummary(rx: ReadonlyArray<PrescriptionItem>): {

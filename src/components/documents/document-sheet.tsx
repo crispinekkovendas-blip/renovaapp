@@ -7,7 +7,8 @@ import { FitWidth } from "@/components/fit-width";
 const SHEET_PX = (210 / 25.4) * 96;
 
 /**
- * A folha A4 de um documento (atestado, encaminhamento, laudo, orientações):
+ * A folha A4 de um documento (atestado, encaminhamento, laudo, orientações,
+ * receituário — este uma folha por via, ver src/lib/document-print.ts):
  * cabeçalho da clínica, título, paciente, texto, assinatura e, no rodapé, o
  * bloco de validação (QR para /validar/<code> + o código). Server Component
  * sem busca de dados — o prontuário e o portal do paciente passam tudo por
@@ -51,6 +52,12 @@ export interface DocumentSheetProps {
    * `.print-sheet`, sem estilo próprio; a página injeta PRINT_STYLE_MULTI uma vez.
    */
   printMode?: "single" | "multi";
+  /** Uma das vias do Controle Especial ("1ª via — Farmácia (retenção)"), em destaque abaixo do título. */
+  viaLabel?: string | null;
+  /** Receita bilíngue: o título em espanhol, logo abaixo. */
+  titleSuffix?: string | null;
+  /** Linhas acima da assinatura (a declaração de uso pessoal da receita bilíngue). */
+  notes?: readonly string[];
 }
 
 /**
@@ -109,6 +116,9 @@ export function DocumentSheet({
   validationUrl,
   qrSvg,
   printMode = "single",
+  viaLabel = null,
+  titleSuffix = null,
+  notes = [],
 }: DocumentSheetProps) {
   const host = validationHost(validationUrl);
   const socialName = patient.social_name?.trim() || null;
@@ -137,6 +147,14 @@ export function DocumentSheet({
       <h1 className="mt-10 text-center font-display text-xl font-semibold uppercase tracking-[0.2em] text-pine-950">
         {document.title}
       </h1>
+      {titleSuffix ? <p className="mt-1 text-center text-sm text-pine-900/60">{titleSuffix}</p> : null}
+      {viaLabel ? (
+        <p className="mt-3 text-center">
+          <span className="inline-block rounded-full border border-pine-900/30 px-3 py-1 text-xs font-bold uppercase tracking-[0.12em] text-pine-950">
+            {viaLabel}
+          </span>
+        </p>
+      ) : null}
 
       <div className="mt-8 space-y-1 text-sm">
         <p>
@@ -160,6 +178,14 @@ export function DocumentSheet({
       <div className="mt-10 flex-1">
         <p className="whitespace-pre-line text-justify text-base leading-8">{document.body}</p>
       </div>
+
+      {notes.length > 0 ? (
+        <div className="mt-10 space-y-1 text-xs text-pine-900/70">
+          {notes.map((note) => (
+            <p key={note}>{note}</p>
+          ))}
+        </div>
+      ) : null}
 
       <footer className="mt-16 flex flex-col items-center gap-1 pb-2 text-center text-sm">
         {signature ? (

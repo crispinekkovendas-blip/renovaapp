@@ -39,6 +39,11 @@ test("ida e volta pelo JSON, e lixo vira null", () => {
   const back = parseDraft(serializeDraft(state));
   assert.equal(back.tab, "receituario");
   assert.equal(back.rx[0].name, "Dipirona");
+  assert.equal(back.rxEditing, undefined, "sem edição de receituário, o campo nem aparece");
+  // O receituário em edição volta junto com a lista (senão, ao incluir, somava outro em vez de trocar).
+  const editing = parseDraft(serializeDraft({ ...state, rxEditing: "RNV-ABCD-EFGH" }));
+  assert.equal(editing.rxEditing, "RNV-ABCD-EFGH");
+  assert.equal(parseDraft(JSON.stringify({ ...JSON.parse(serializeDraft(state)), rxEditing: "lixo" })).rxEditing, undefined);
   assert.equal(parseDraft("{nada"), null);
   assert.equal(parseDraft("[]"), null);
   assert.equal(parseDraft(null), null);

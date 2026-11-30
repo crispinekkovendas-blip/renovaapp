@@ -22,7 +22,7 @@ class OrthoLogicTest {
     fun `o pacote traz a ortopedia inteira, com regiões e atalhos apontando para tópicos reais`() {
         assertEquals(54, ortho.topics.size)
         assertEquals(46, ortho.conditions.size)
-        assertEquals(3, ortho.tab.revision.current)
+        assertEquals(4, ortho.tab.revision.current)
         // A 3ª revisão: todo tópico tem "na urgência", "no retorno" e "cirurgia e regulação" (que começa por "Sai da sua mão").
         for (t in ortho.topics) {
             assertTrue(t.slug, t.urgent.isNotEmpty() && t.clinic.isNotEmpty() && t.refer.first().startsWith("Sai da sua mão"))
@@ -35,9 +35,11 @@ class OrthoLogicTest {
         for (s in ortho.tab.firstDay) assertTrue(s.slug, s.slug in slugs)
         for (s in ortho.tab.traumaTopics) assertTrue(s, s in slugs)
         for (c in ortho.tab.changes) assertTrue(c.slug, c.slug in slugs)
-        assertTrue(ortho.topic("lombalgia-aguda")!!.revised >= 1)
+        // 4ª revisão: a dipirona das crianças, compartilhada pelos três tópicos de criança.
+        assertEquals(1, ortho.topic("pronacao-dolorosa")!!.revised)
+        assertTrue(ortho.changesOf("pronacao-dolorosa").any { it.section.contains("Dipirona") })
         assertTrue(ortho.changesOf("lombalgia-aguda", 2).any { it.section.contains("Tramadol") })
-        assertTrue(ortho.changesOf("lombalgia-aguda").any { it.section == "Encaminhar → Cirurgia e regulação" })
+        assertTrue(ortho.changesOf("lombalgia-aguda", 3).any { it.section == "Encaminhar → Cirurgia e regulação" })
     }
 
     @Test

@@ -13,7 +13,7 @@ import { isBilingualDocument } from "@/lib/documents";
 import { logoFor } from "@/lib/sheet-templates-db";
 import { parseItems } from "@/lib/prescription";
 import type { PdfMedication } from "@/lib/pdf/document-pdf";
-import { receiptKindFor, viasFor } from "@/lib/medications";
+import { viasForMedications } from "@/lib/document-print";
 import { fmtDate, todayISO } from "@/lib/format";
 import { publicBaseUrl } from "@/lib/marketing-stats";
 
@@ -54,9 +54,8 @@ export async function GET(
   if (document.kind === "receituario") {
     const items = parseItems(safeFields(document.fields).medicamentos);
     if (items.length > 0) {
-      // Todos os itens do documento compartilham o mesmo tipo (foi assim que
-      // `splitIntoDocuments` os separou), então o primeiro basta.
-      vias = viasFor(receiptKindFor(items[0].tarja));
+      // O item mais exigente decide (uma lista misturada não pode sair em uma via só).
+      vias = viasForMedications(items);
       medications = items.map((item) => ({
         name: item.name,
         quantity: item.quantity || null,

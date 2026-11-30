@@ -10,7 +10,9 @@ import { DOCUMENT_KIND_LABEL, documentWhatsAppMessage, patientFirstName, validat
 import { qrSvg } from "@/lib/qr-svg";
 import { fmtDate, waLink } from "@/lib/format";
 import { duplicateDocumentAction, revokeDocumentAction, toggleShareDocumentAction } from "@/lib/actions-documents";
-import { DocumentSheet } from "@/components/documents/document-sheet";
+import { DocumentSheet, PRINT_STYLE_MULTI } from "@/components/documents/document-sheet";
+import { FitWidth } from "@/components/fit-width";
+import { printSheetsFor } from "@/lib/document-print";
 import { PrintButton } from "@/components/print-button";
 import { Feedback } from "@/components/feedback";
 
@@ -21,6 +23,9 @@ const OK_MESSAGE: Record<string, string> = {
   compartilhado: "O documento agora aparece no portal do paciente.",
   oculto: "O documento saiu do portal do paciente.",
 };
+
+/** 210mm em px CSS (96 dpi): a largura da folha HTML. */
+const SHEET_PX = (210 / 25.4) * 96;
 
 const ERRO_MESSAGE: Record<string, string> = {
   ja_revogado: "Este documento já estava revogado.",
@@ -60,6 +65,16 @@ export default async function DocumentPage({
   // Revogar e duplicar são do profissional que assinou (ou do admin); a recepção imprime e envia.
   const canAct = canActOnDocument(session, doc.professional_id);
   const qr = await qrSvg(validationUrl, 200);
+  // O Controle Especial imprime as duas vias, cada uma na sua folha (a mesma regra do PDF).
+  const sheets = printSheetsFor(doc);
+  const sheetProfessional = {
+    name: doc.professional_name,
+    council: doc.professional_council,
+    specialty: doc.professional_specialty,
+    rqe: doc.professional_rqe,
+    signature_image: doc.professional_signature_image,
+  };
+  const sheetPatient = { name: doc.patient_name, cpf: doc.patient_cpf, social_name: doc.patient_social_name };
 
   const firstName = patientFirstName({ name: doc.patient_name, social_name: doc.patient_social_name });
   const whatsapp = waLink(
@@ -164,20 +179,40 @@ export default async function DocumentPage({
         </p>
       ) : null}
 
-      <DocumentSheet
-        document={doc}
-        patient={{ name: doc.patient_name, cpf: doc.patient_cpf, social_name: doc.patient_social_name }}
-        professional={{
-          name: doc.professional_name,
-          council: doc.professional_council,
-          specialty: doc.professional_specialty,
-          rqe: doc.professional_rqe,
-          signature_image: doc.professional_signature_image,
-        }}
-        clinic={clinic}
-        validationUrl={validationUrl}
-        qrSvg={qr}
-      />
+      {sheets.length === 1 ? (
+        <DocumentSheet
+          document={{ ...doc, body: sheets[0].body }}
+          titleSuffix={sheets[0].titleSuffix}
+          notes={sheets[0].notes}
+          patient={sheetPatient}
+          professional={sheetProfessional}
+          clinic={clinic}
+          validationUrl={validationUrl}
+          qrSvg={qr}
+        />
+      ) : (
+        <>
+          <style>{PRINT_STYLE_MULTI}</style>
+          <div className="space-y-8">
+            {sheets.map((sheet, via) => (
+              <FitWidth key={via} width={SHEET_PX} className="print:break-after-page print:last:break-after-auto">
+                <DocumentSheet
+                  printMode="multi"
+                  document={{ ...doc, body: sheet.body }}
+                  viaLabel={sheet.viaLabel}
+                  titleSuffix={sheet.titleSuffix}
+                  notes={sheet.notes}
+                  patient={sheetPatient}
+                  professional={sheetProfessional}
+                  clinic={clinic}
+                  validationUrl={validationUrl}
+                  qrSvg={qr}
+                />
+              </FitWidth>
+            ))}
+          </div>
+        </>
+      )}
     </>
   );
 }

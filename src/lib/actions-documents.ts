@@ -29,7 +29,11 @@ import { itemsToProtocol, parseItems } from "./composer.ts";
 import { DOCUMENT_LIBRARY } from "./document-library.ts";
 import { searchMedications } from "./medications-db";
 import { searchCid } from "./cid-db";
-import { parseItems as parsePrescriptionItems, serializeItems as serializePrescriptionItems } from "./prescription";
+import {
+  parseItems as parsePrescriptionItems,
+  renderBody as renderPrescriptionBody,
+  serializeItems as serializePrescriptionItems,
+} from "./prescription";
 import { receiptKindFor, receiptWarning } from "./medications";
 import type { Tarja, ReceiptKind } from "./medications";
 import type { DosageForm } from "./dosage-form";
@@ -350,7 +354,13 @@ export async function emitDocumentsAction(formData: FormData): Promise<void> {
       kind: item.kind,
     });
     let body = item.body;
-    if (!body || item.body_auto !== "0") body = renderTemplate(template.body, vars);
+    if (item.kind === "receituario") {
+      // O receituário é a lista: o texto sai dela aqui, igual ao da tela, e não de um modelo
+      // (receituário não tem modelo de texto). Só o antigo, sem lista, vai com o texto que veio.
+      body = renderPrescriptionBody(parsePrescriptionItems(item.fields.medicamentos)) || body;
+    } else if (!body || item.body_auto !== "0") {
+      body = renderTemplate(template.body, vars);
+    }
     if (!body) redirect(retry("texto"));
     docs.push({
       patientId,

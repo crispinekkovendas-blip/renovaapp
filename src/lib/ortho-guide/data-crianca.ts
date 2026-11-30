@@ -15,7 +15,7 @@ const IBUPROFENO_CRIANCA = {
 
 const DIPIRONA_CRIANCA = {
   name: "Dipirona gotas 500 mg/mL",
-  posology: "10–20 mg/kg por dose = de 1 gota a cada 2 kg até 1 gota/kg (25 gotas por mL; 1 gota/kg é o teto da bula), de 6/6 h se dor.",
+  posology: "10–20 mg/kg por dose = de 1 gota a cada 2 kg (12,5 mg/kg) até 0,8 gota/kg (20 gotas por mL: 1 gota = 25 mg), de 6/6 h se dor; máximo 40 gotas (1 g) por dose e 4 g por dia.",
   note: "A partir de 3 meses; em dose certa é segura.",
 } as const;
 

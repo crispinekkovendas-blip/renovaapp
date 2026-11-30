@@ -16,9 +16,12 @@ import {
   MAX_COMPOSER_ITEMS,
   appendItems,
   buildItem,
+  mergeStacks,
+  prescriptionOf,
   removeItem,
   renderItemBody,
   replaceItem,
+  replaceWithItems,
   resolveTemplateText,
   seedFromDocument,
   seedFromTemplate,
@@ -217,6 +220,8 @@ export function EmitComposer({
   const [items, setItems] = useStoredStack(stackKey, draftState ? appendItems(draftState.items, seedItems) : seedItems);
   // O receituário é uma lista, não um texto: mora fora do editor.
   const [rx, setRx] = useState<PrescriptionItem[]>(draftState?.rx ?? []);
+  // Receituário da pilha aberto em "Editar": ao incluir, os papéis refeitos tomam o lugar dele.
+  const [rxEditing, setRxEditing] = useState<string | null>(draftState?.rxEditing ?? null);
   /**
    * A folha como parte da montagem. `sheetFocus`: item que acabou de entrar ou
    * que o médico pediu para ver — a prévia vai à página dele e ele pisca.
@@ -251,8 +256,9 @@ export function EmitComposer({
       },
       items,
       rx,
+      ...(rxEditing ? { rxEditing } : {}),
     }),
-    [tab, editor.kind, editor.subkind, editor.templateId, editor.fields, editor.manualBody, editor.manualTitle, items, rx]
+    [tab, editor.kind, editor.subkind, editor.templateId, editor.fields, editor.manualBody, editor.manualTitle, items, rx, rxEditing]
   );
   const draft = useDraft({ patientId, initialId: initialDraftId, state: draftSnapshot });
 
@@ -270,8 +276,10 @@ export function EmitComposer({
         editor: { ...local.editor, fields: normalizeFieldValues(local.editor.fields), code: "", editing: null },
       },
     });
-    setItems((current) => appendItems(local.items, current));
+    // Depois de um F5 a pilha do sessionStorage já tem estes itens: o mesmo código entra uma vez só.
+    setItems((current) => mergeStacks(local.items, current));
     setRx(local.rx);
+    setRxEditing(local.rxEditing ?? null);
   }, [draftState, initialDraftId, patientId, setItems]);
 
   const [closing, setClosing] = useState(false);
@@ -371,6 +379,9 @@ export function EmitComposer({
   const title = editor.manualTitle ?? template.title;
   const rxSummary = prescriptionSummary(rx);
   const full = items.length >= MAX_COMPOSER_ITEMS;
+  // Quantos papéis da receita ainda cabem: o receituário em edição sai da conta (é trocado, não somado).
+  const rxRoom = MAX_COMPOSER_ITEMS - items.length + (rxEditing && items.some((item) => item.code === rxEditing) ? 1 : 0);
+  const rxFull = rxRoom < Math.max(1, rxSummary.docs.length);
   const displayName = patient.social_name?.trim() || patient.name;
   const countLabel = documentCountLabel(items.length);
   const itemsJson = useMemo(() => serializeItems(items), [items]);
@@ -404,16 +415,30 @@ export function EmitComposer({
 
   const editItem = useCallback(
     (item: ComposerItem) => {
+      if (item.kind === "receituario") {
+        // O receituário volta para a lista de medicamentos (não para um texto vazio). O que já estava
+        // sendo montado e não foi incluído continua junto; reabrir o mesmo item não recarrega por cima.
+        const meds = prescriptionOf(item.fields);
+        if (meds.length === 0) return;
+        if (rxEditing !== item.code) setRx((current) => (rxEditing ? meds : [...meds, ...current]));
+        setRxEditing(item.code);
+        setEditing(null);
+        dispatch({ type: "select-tab", tab: "receituario", code: generateDocumentCode() });
+        go("montar");
+        return;
+      }
       dispatch({ type: "edit-item", editor: editorFromItem(item, templates) });
       go("montar");
     },
-    [templates, go]
+    [templates, go, rxEditing]
   );
 
   const remove = useCallback(
     (code: string) => {
       setItems((current) => removeItem(current, code));
       dispatch({ type: "item-removed", itemCode: code, code: generateDocumentCode() });
+      // Removeu o receituário que estava em edição: a lista vira um receituário novo.
+      setRxEditing((current) => (current === code ? null : current));
     },
     [setItems]
   );
@@ -426,7 +451,7 @@ export function EmitComposer({
         go("emissao");
       },
       appendFromDocument: (doc) => {
-        setItems((current) => appendItems(current, [seedFromDocument(doc, templates, ctx)]));
+        setItems((current) => appendItems(current, seedFromDocument(doc, templates, ctx)));
         go("emissao");
       },
       applyTemplate,
@@ -503,10 +528,13 @@ export function EmitComposer({
   );
 
   function includePrescription() {
-    if (rxSummary.docs.length === 0) return;
+    if (rxSummary.docs.length === 0 || rxSummary.docs.length > rxRoom) return;
     const built = prescriptionToItems(rxSummary.docs, () => generateDocumentCode());
-    setItems((current) => appendItems(current, built));
+    // Editando um receituário da pilha: os papéis novos ficam no lugar dele, não ao lado.
+    const replacing = rxEditing;
+    setItems((current) => replaceWithItems(current, replacing, built));
     setRx([]);
+    setRxEditing(null);
     setEditing(null);
     go("emissao");
   }
@@ -614,7 +642,7 @@ export function EmitComposer({
           ? openMedication?.name.trim() || SCREEN_TITLE.medicamento
           : SCREEN_TITLE[screen];
   // O que "Incluir na emissão" leva: a receita (um papel por tipo) ou o documento de texto.
-  const canInclude = tab === "receituario" ? rxSummary.docs.length > 0 && !full : !!body.trim() && (!full || !!editor.editing);
+  const canInclude = tab === "receituario" ? rxSummary.docs.length > 0 && !rxFull : !!body.trim() && (!full || !!editor.editing);
   const include = tab === "receituario" ? includePrescription : includeItem;
 
   const rail = (
@@ -713,7 +741,7 @@ export function EmitComposer({
         allergies={patient.allergies}
         rxProtocols={rxProtocols}
         frequentRx={frequentRx}
-        full={full}
+        full={rxFull}
         protocolName={protocol.rxName}
         onProtocolNameChange={protocol.setRxName}
         protocolMessage={protocol.rxMessage}
@@ -761,7 +789,8 @@ export function EmitComposer({
    * quem inclui na emissão; "Pronto" fecha o medicamento. Escolher o tipo, o
    * modelo ou um medicamento da busca já avança sozinho — ali não há botão.
    */
-  const continueLabel = editor.editing && tab !== "receituario" ? "Salvar alterações" : "Continuar";
+  const continueLabel =
+    (tab === "receituario" ? rxEditing && items.some((item) => item.code === rxEditing) : editor.editing) ? "Salvar alterações" : "Continuar";
   const toStack: BarAction | null = items.length > 0 ? { label: `Nesta emissão (${items.length})`, onClick: () => go("emissao") } : null;
   const seeSheet: BarAction = { label: "Ver a folha", onClick: () => go("previa"), mobileOnly: true };
   const includeAction: BarAction = { label: continueLabel, onClick: include, disabled: !canInclude };
@@ -793,7 +822,7 @@ export function EmitComposer({
       <ComposerStack
         items={items}
         onItemsChange={setItems}
-        editingCode={editor.editing}
+        editingCode={tab === "receituario" ? rxEditing : editor.editing}
         onEdit={editItem}
         onRemove={remove}
         protocol={protocol.draft}

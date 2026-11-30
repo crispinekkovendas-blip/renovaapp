@@ -13,9 +13,9 @@ export { ORTHO_GUIDE };
  */
 export const ORTHO_CREDIT = {
   title: "Guia de ortopedia — plantão e ambulatório",
-  revision: 3,
+  revision: 4,
   writtenAt: "21 de outubro de 2026",
-  revisedAt: "28 de outubro de 2026",
+  revisedAt: "29 de novembro de 2026",
   reviewedBy: null as string | null,
 } as const;
 

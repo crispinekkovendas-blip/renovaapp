@@ -48,11 +48,11 @@ test("o guia mostra o texto de agora e não guarda mais o de antes", () => {
 });
 
 test("os itens da lista de Revisões têm id estável e único, e o resumo marca o que mudou", () => {
-  const items = [...orthoRevisionItems(2), ...orthoRevisionItems()];
-  assert.equal(items.length, ORTHO_CHANGES.filter((c) => c.rev === 2 || c.rev === CURRENT_ORTHO_REVISION).length);
+  const items = [...orthoRevisionItems(2), ...orthoRevisionItems(3), ...orthoRevisionItems()];
+  assert.equal(items.length, ORTHO_CHANGES.filter((c) => c.rev === 2 || c.rev === 3 || c.rev === CURRENT_ORTHO_REVISION).length);
   assert.equal(new Set(items.map((i) => i.id)).size, items.length);
-  assert.deepEqual(items.map((i) => i.id), [...orthoRevisionItems(2), ...orthoRevisionItems()].map((i) => i.id));
-  assert.ok(orthoRevisionItems().some((i) => i.where === "Encaminhar → Cirurgia e regulação" && i.after[0].startsWith("Sai da sua mão")));
+  assert.deepEqual(items.map((i) => i.id), [...orthoRevisionItems(2), ...orthoRevisionItems(3), ...orthoRevisionItems()].map((i) => i.id));
+  assert.ok(orthoRevisionItems(3).some((i) => i.where === "Encaminhar → Cirurgia e regulação" && i.after[0].startsWith("Sai da sua mão")));
   for (const i of items) {
     assert.match(i.id, /^ortopedia-\d+-[0-9a-f]{8}$/);
     assert.match(i.href, /^\/guia\/ortopedia\//);
@@ -66,13 +66,24 @@ test("o tópico sabe quantas mudanças o tocam, inclusive por trecho compartilha
   assert.ok(orthoTopicRevised("analgesia-em-escada", 2) >= 2);
   assert.ok(orthoTopicRevised("lombalgia-aguda", 2) >= 2, "lombalgia herda tramadol e AINE");
   assert.equal(orthoTopicRevised("como-pedir-o-raio-x", 2), 0);
-  assert.ok(orthoTopicRevised("como-pedir-o-raio-x") >= 1, "na 3ª revisão todo tópico antigo mudou");
-  assert.equal(orthoTopicRevised("fratura-exposta"), 0, "tópico novo não tem 'antes'");
-  const { changes, topics } = orthoRevisionStats();
+  assert.ok(orthoTopicRevised("como-pedir-o-raio-x", 3) >= 1, "na 3ª revisão todo tópico antigo mudou");
+  assert.equal(orthoTopicRevised("fratura-exposta", 3), 0, "tópico novo não tem 'antes'");
+  const { changes, topics } = orthoRevisionStats(3);
   assert.ok(changes >= 80 && topics >= 36, `${changes} mudanças em ${topics} tópicos`);
   // A 2ª revisão continua inteira e conferível.
   const r2 = orthoRevisionStats(2);
   assert.ok(r2.changes >= 8 && r2.topics >= 25);
-  assert.equal(CURRENT_ORTHO_REVISION, 3);
+  assert.equal(CURRENT_ORTHO_REVISION, 4);
   assert.ok(ORTHO_GUIDE.length >= 8);
+});
+
+test("4ª revisão: a dipirona da criança em 20 gotas por mL, com teto por dose, nos três tópicos de criança", () => {
+  assert.deepEqual(orthoRevisionStats(4), { changes: 1, topics: 3 });
+  for (const slug of ["fraturas-na-crianca-torus-galho-verde-e-fise", "fratura-supracondiliana-do-umero", "pronacao-dolorosa"]) {
+    assert.equal(orthoTopicRevised(slug, 4), 1, slug);
+    const dipirona = findOrthoTopic(slug).topic.rx.find((r) => r.name === "Dipirona gotas 500 mg/mL");
+    assert.match(dipirona.posology, /20 gotas por mL/);
+    assert.match(dipirona.posology, /máximo 40 gotas \(1 g\) por dose/);
+    assert.doesNotMatch(dipirona.posology, /25 gotas por mL/);
+  }
 });

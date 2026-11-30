@@ -142,7 +142,7 @@ export async function EmitScreen({
   let subkind = normalizeSubkind(kind, query.sub);
   let seedItems: ComposerItem[] = [];
   if (fromDoc && fromDoc.patient_id === patientId) {
-    seedItems = [seedFromDocument(fromDoc, templates, ctx)];
+    seedItems = seedFromDocument(fromDoc, templates, ctx);
     if (!isDocumentKind(query.kind)) {
       kind = fromDoc.kind;
       subkind = normalizeSubkind(kind, fromDoc.subkind);

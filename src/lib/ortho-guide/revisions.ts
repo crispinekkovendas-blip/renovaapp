@@ -20,6 +20,7 @@ export const ORTHO_REVISIONS: readonly OrthoRevision[] = [
   { n: 1, date: "21/10/2026", label: "Publicação" },
   { n: 2, date: "27/10/2026", label: "2ª revisão" },
   { n: 3, date: "28/10/2026", label: "3ª revisão — você é o ortopedista" },
+  { n: 4, date: "29/11/2026", label: "4ª revisão — dipirona na criança" },
 ];
 
 export const CURRENT_ORTHO_REVISION = ORTHO_REVISIONS[ORTHO_REVISIONS.length - 1].n;
@@ -42,6 +43,15 @@ export interface OrthoChange {
 }
 
 export const ORTHO_CHANGES: readonly OrthoChange[] = [
+  {
+    rev: 4,
+    slug: "fraturas-na-crianca-torus-galho-verde-e-fise",
+    section: "Receita · Dipirona gotas 500 mg/mL",
+    before: "Dipirona gotas 500 mg/mL — 10–20 mg/kg por dose = de 1 gota a cada 2 kg até 1 gota/kg (25 gotas por mL; 1 gota/kg é o teto da bula), de 6/6 h se dor.",
+    after: "Dipirona gotas 500 mg/mL — 10–20 mg/kg por dose = de 1 gota a cada 2 kg (12,5 mg/kg) até 0,8 gota/kg (20 gotas por mL: 1 gota = 25 mg), de 6/6 h se dor; máximo 40 gotas (1 g) por dose e 4 g por dia.",
+    why: "A dipirona em gotas de 500 mg/mL tem 20 gotas por mL (1 gota = 25 mg), como já dizem o guia de plantão, o Drive e as posologias prontas do receituário. O texto dizia 25 gotas por mL: com o frasco de verdade, “1 gota/kg” dá 25 mg/kg, acima da faixa de 10–20 mg/kg escrita na mesma linha, e no adolescente de 50 kg dava 50 gotas (1,25 g) por dose, 5 g por dia de 6/6 h. Agora as gotas batem com os mg/kg (0,5 a 0,8 gota/kg) e entra o teto de 40 gotas (1 g) por dose e 4 g por dia, o mesmo do adulto em Analgesia em escada. Achado da revisão do código de 29/11/2026; confira com a bula do frasco que a farmácia do hospital dispensa.",
+    alsoIn: ["fratura-supracondiliana-do-umero", "pronacao-dolorosa"],
+  },
   {
     rev: 2,
     slug: "analgesia-em-escada",

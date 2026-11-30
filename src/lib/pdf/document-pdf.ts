@@ -290,30 +290,48 @@ function header(page: PDFPage, fonts: Fonts, input: PdfDocumentInput, viaLabel: 
     page.drawText(safe(BILINGUAL.titleSuffix), { x: M, y, size: 10, font: fonts.reg, color: CINZA });
   }
 
-  // Painel do paciente: rótulo pequeno em cima, valor com peso embaixo.
+  // Painel do paciente: rótulo pequeno em cima, valor com peso embaixo. O nome do paciente
+  // nunca é cortado (na receita de controle especial ele vai por inteiro): se não cabe na
+  // primeira coluna, ganha uma linha só dele, quebrando se preciso, e CPF, data e código descem.
   y -= 22;
-  const h = 50;
+  const pad = style.patientPanel === "faixa" ? 16 : 0;
+  const cols = [M + pad, M + 232, M + 352, M + 446];
+  const patientName = safe(input.patient.name);
+  const nameFits = fonts.bold.widthOfTextAtSize(patientName, 10) <= cols[1] - cols[0] - 10;
+  const nameLines = nameFits
+    ? [patientName]
+    : wrapText(patientName, W - 2 * pad - 8, (t) => fonts.bold.widthOfTextAtSize(t, 10));
+  const nameRow = nameFits ? 0 : 34 + (nameLines.length - 1) * 12;
+  const h = 50 + nameRow;
   if (style.patientPanel === "faixa") {
     roundedRect(page, M, y - h, W, h, 8, look.panel);
   } else {
     page.drawRectangle({ x: M, y, width: W, height: 0.8, color: LINHA });
     page.drawRectangle({ x: M, y: y - h, width: W, height: 0.8, color: LINHA });
   }
-  const pad = style.patientPanel === "faixa" ? 16 : 0;
-  const cols = [M + pad, M + 232, M + 352, M + 446];
-  const campos: [string, string][] = [
-    ["Paciente", input.patient.name],
+  const rot = (text: string) => (input.bilingual ? BILINGUAL.labels[text as keyof typeof BILINGUAL.labels] ?? text : text);
+  const row = (campos: [string, string][], xs: number[], top: number) =>
+    campos.forEach(([name, val], i) => {
+      label(page, fonts, rot(name), xs[i], top - 19);
+      const max = (xs[i + 1] ?? A4.width - M - 8) - xs[i] - 10;
+      let text = safe(val);
+      while (text.length > 4 && fonts.bold.widthOfTextAtSize(text, 10) > max) text = `${text.slice(0, -2)}…`;
+      page.drawText(text, { x: xs[i], y: top - 34, size: 10, font: fonts.bold, color: TINTA });
+    });
+  const rest: [string, string][] = [
     ["CPF", input.patient.cpf || "—"],
     ["Data", input.date],
     ["Documento", input.code],
   ];
-  campos.forEach(([rot, val], i) => {
-    label(page, fonts, input.bilingual ? BILINGUAL.labels[rot as keyof typeof BILINGUAL.labels] ?? rot : rot, cols[i], y - 19);
-    const max = (cols[i + 1] ?? A4.width - M - 8) - cols[i] - 10;
-    let text = safe(val);
-    while (text.length > 4 && fonts.bold.widthOfTextAtSize(text, 10) > max) text = `${text.slice(0, -2)}…`;
-    page.drawText(text, { x: cols[i], y: y - 34, size: 10, font: fonts.bold, color: TINTA });
-  });
+  if (nameFits) {
+    row([["Paciente", input.patient.name], ...rest], cols, y);
+  } else {
+    label(page, fonts, rot("Paciente"), cols[0], y - 19);
+    nameLines.forEach((line, i) => {
+      page.drawText(line, { x: cols[0], y: y - 34 - i * 12, size: 10, font: fonts.bold, color: TINTA });
+    });
+    row(rest, [M + pad, M + pad + 170, M + pad + 300], y - nameRow);
+  }
 
   return y - h - 28;
 }
@@ -406,7 +424,7 @@ function medicationHeight(
   item: PdfMedication,
   look: Look,
   bilingual = false
-): { height: number; lines: MedLine[] } {
+): { height: number; lines: MedLine[]; nameLines: string[] } {
   const detail = [item.posology.trim(), item.route || "", item.continuous ? "Uso contínuo" : ""]
     .filter(Boolean)
     .join(". ");
@@ -420,8 +438,33 @@ function medicationHeight(
     ...(bilingual ? wrap(toSpanish(sentence), true) : []),
   ];
   const lead = 13 * look.k;
+  const nameLines = medicationNameLines(fonts, item, look);
   // Em lista não há caixa: menos respiro em volta.
-  return { height: (look.style.meds === "lista" ? 20 : 32) * look.k + lines.length * lead, lines };
+  return {
+    height: (look.style.meds === "lista" ? 20 : 32) * look.k + lines.length * lead + (nameLines.length - 1) * NAME_LEAD * look.k,
+    lines,
+    nameLines,
+  };
+}
+
+/** Espaço entre as linhas do nome do medicamento, quando ele quebra. */
+const NAME_LEAD = 14;
+
+/**
+ * O nome do medicamento quebra antes da quantidade, que fica na primeira
+ * linha, à direita. Nomes do catálogo chegam a 85 letras em caixa alta
+ * ("AMOXICILINA TRI-HIDRATADA;CLAVULANATO DE POTÁSSIO 875 MG + 125 MG"):
+ * numa linha só eles passavam por cima da quantidade e saíam do papel.
+ */
+function medicationNameLines(fonts: Fonts, item: PdfMedication, look: Look): string[] {
+  const k = look.k;
+  const list = look.style.meds === "lista";
+  const nameX = (list ? M : M + 15) + 19 * k;
+  const right = A4.width - M - (list ? 0 : 15);
+  const quantity = item.quantity ? safe(item.quantity) : "";
+  const quantityWidth = quantity ? fonts.reg.widthOfTextAtSize(quantity, 9 * k) + 12 : 0;
+  const max = Math.max(150, right - nameX - quantityWidth);
+  return wrapText(safe(item.name), max, (t) => fonts.bold.widthOfTextAtSize(t, 11 * k));
 }
 
 /**
@@ -438,7 +481,8 @@ function drawMedication(
   y: number,
   h: number,
   lines: MedLine[],
-  look: Look
+  look: Look,
+  nameLines: string[] = [safe(item.name)]
 ) {
   const k = look.k;
   const list = look.style.meds === "lista";
@@ -459,7 +503,9 @@ function drawMedication(
     font: fonts.bold,
     color: look.accentSoft,
   });
-  page.drawText(safe(item.name), { x: left + 19 * k, y: top, size: 11 * k, font: fonts.bold, color: TINTA });
+  nameLines.forEach((line, i) => {
+    page.drawText(line, { x: left + 19 * k, y: top - i * NAME_LEAD * k, size: 11 * k, font: fonts.bold, color: TINTA });
+  });
 
   if (item.quantity) {
     const q = safe(item.quantity);
@@ -472,7 +518,7 @@ function drawMedication(
     });
   }
 
-  let ly = top - 16 * k;
+  let ly = top - 16 * k - (nameLines.length - 1) * NAME_LEAD * k;
   for (const line of lines) {
     page.drawText(safe(line.text), { x: left + 19 * k, y: ly, size: 9.5 * k, font: fonts.reg, color: line.muted ? CINZA : TINTA });
     ly -= 13 * k;
@@ -528,13 +574,13 @@ export async function buildDocumentPdf(input: PdfDocumentInput): Promise<Uint8Ar
 
     if (meds) {
       for (let i = 0; i < meds.length; i += 1) {
-        const { item, height, lines } = meds[i];
+        const { item, height, lines, nameLines } = meds[i];
         if (y - height < bodyBottom) {
           page = pdf.addPage([A4.width, A4.height]);
           pages.push(page);
           y = header(page, fonts, input, viaLabel, look);
         }
-        drawMedication(page, fonts, item, i, y, height, lines, look);
+        drawMedication(page, fonts, item, i, y, height, lines, look, nameLines);
         y -= height + (look.style.meds === "lista" ? 8 : 10);
       }
     } else {

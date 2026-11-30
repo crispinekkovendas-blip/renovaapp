@@ -9,10 +9,15 @@ import { getClinicHeader, getDocument } from "@/lib/documents-db";
 import { canPatientSeeDocument, patientFirstName, validationHost, validationUrlFor } from "@/lib/documents";
 import { publicBaseUrl } from "@/lib/marketing-stats";
 import { qrSvg } from "@/lib/qr-svg";
-import { DocumentSheet } from "@/components/documents/document-sheet";
+import { DocumentSheet, PRINT_STYLE_MULTI } from "@/components/documents/document-sheet";
+import { FitWidth } from "@/components/fit-width";
+import { printSheetsFor } from "@/lib/document-print";
 import { PrintButton } from "@/components/print-button";
 import { HubShell, InvalidLinkCard, UnavailableCard } from "@/components/hub/shell";
 import { PinGate } from "@/components/hub/pin-gate";
+
+/** 210mm em px CSS (96 dpi): a largura da folha HTML. */
+const SHEET_PX = (210 / 25.4) * 96;
 
 /**
  * Um documento da clínica aberto pelo portal: a mesma folha A4 do prontuário
@@ -66,6 +71,21 @@ export default async function HubDocumentPage({
   const [header, base] = await Promise.all([getClinicHeader(), publicBaseUrl()]);
   const validationUrl = validationUrlFor(base, doc.code);
   const qr = await qrSvg(validationUrl, 200);
+  // O Controle Especial imprime as duas vias, cada uma na sua folha (a farmácia retém a primeira).
+  const sheets = printSheetsFor(doc);
+  const sheetProps = {
+    patient: { name: doc.patient_name, cpf: doc.patient_cpf, social_name: doc.patient_social_name },
+    professional: {
+      name: doc.professional_name,
+      council: doc.professional_council,
+      specialty: doc.professional_specialty,
+      rqe: doc.professional_rqe,
+      signature_image: doc.professional_signature_image,
+    },
+    clinic: header,
+    validationUrl,
+    qrSvg: qr,
+  };
 
   return (
     <HubShell
@@ -82,20 +102,32 @@ export default async function HubDocumentPage({
         <PrintButton />
       </div>
 
-      <DocumentSheet
-        document={doc}
-        patient={{ name: doc.patient_name, cpf: doc.patient_cpf, social_name: doc.patient_social_name }}
-        professional={{
-          name: doc.professional_name,
-          council: doc.professional_council,
-          specialty: doc.professional_specialty,
-          rqe: doc.professional_rqe,
-          signature_image: doc.professional_signature_image,
-        }}
-        clinic={header}
-        validationUrl={validationUrl}
-        qrSvg={qr}
-      />
+      {sheets.length === 1 ? (
+        <DocumentSheet
+          {...sheetProps}
+          document={{ ...doc, body: sheets[0].body }}
+          titleSuffix={sheets[0].titleSuffix}
+          notes={sheets[0].notes}
+        />
+      ) : (
+        <>
+          <style>{PRINT_STYLE_MULTI}</style>
+          <div className="space-y-8">
+            {sheets.map((sheet, via) => (
+              <FitWidth key={via} width={SHEET_PX} className="print:break-after-page print:last:break-after-auto">
+                <DocumentSheet
+                  {...sheetProps}
+                  printMode="multi"
+                  document={{ ...doc, body: sheet.body }}
+                  viaLabel={sheet.viaLabel}
+                  titleSuffix={sheet.titleSuffix}
+                  notes={sheet.notes}
+                />
+              </FitWidth>
+            ))}
+          </div>
+        </>
+      )}
 
       <p className="no-print mt-5 text-center text-xs text-pine-900/50">
         Precisa entregar este documento? Quem receber confere a autenticidade em{" "}

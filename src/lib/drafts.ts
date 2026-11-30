@@ -1,4 +1,5 @@
 import {
+  DOCUMENT_CODE_RE,
   DOCUMENT_KIND_LABEL,
   defaultFieldValues,
   fieldsFor,
@@ -38,6 +39,11 @@ export interface DraftState {
   editor: DraftEditor;
   items: ComposerItem[];
   rx: PrescriptionItem[];
+  /**
+   * Código do receituário da pilha que a lista `rx` está editando: ao
+   * incluir, os papéis refeitos tomam o lugar dele em vez de somar outro.
+   */
+  rxEditing?: string;
 }
 
 /** Uma linha da lista de rascunhos (banco ou navegador). */
@@ -61,6 +67,7 @@ export function serializeDraft(state: DraftState): string {
     editor: { ...state.editor, fields: normalizeFieldValues(state.editor.fields) },
     items: JSON.parse(serializeItems(state.items)),
     rx: JSON.parse(serializePrescription(state.rx)),
+    ...(state.rxEditing ? { rxEditing: state.rxEditing } : {}),
   });
 }
 
@@ -91,6 +98,7 @@ export function parseDraft(json: string | null | undefined): DraftState | null {
     },
     items: parseItems(JSON.stringify(raw.items ?? [])),
     rx: parsePrescriptionItems(JSON.stringify(raw.rx ?? [])),
+    ...(typeof raw.rxEditing === "string" && DOCUMENT_CODE_RE.test(raw.rxEditing) ? { rxEditing: raw.rxEditing } : {}),
   };
 }
 

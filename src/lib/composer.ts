@@ -22,7 +22,12 @@ import type {
   TemplateKind,
   TemplateText,
 } from "./documents.ts";
-import type { PrescriptionItem } from "./prescription.ts";
+import {
+  parseItems as parsePrescriptionItems,
+  printableDocuments,
+  serializeItems as serializePrescription,
+} from "./prescription.ts";
+import type { PrescriptionDocument, PrescriptionItem } from "./prescription.ts";
 
 /**
  * A pilha do "Emitir documentos": os itens que o compositor monta no
@@ -152,52 +157,119 @@ export function buildItem(input: NewItemInput): ComposerItem {
   };
 }
 
+/* ---------- Receituário na pilha ---------- */
+
+/**
+ * O receituário vira **vários** itens: a Portaria SVS/MS 344/98 não deixa
+ * dipirona e amoxicilina no mesmo papel, e a tarja preta nem entra
+ * (`printableDocuments` já a exclui). Cada documento ganha o seu código.
+ */
+export function prescriptionToItems(
+  docs: ReadonlyArray<PrescriptionDocument>,
+  newCode: () => string
+): ComposerItem[] {
+  return docs.map((doc): ComposerItem => ({
+    kind: "receituario",
+    subkind: null,
+    template_id: null,
+    title: doc.label,
+    body: doc.body,
+    // O corpo é derivado da lista; o servidor não deve refazê-lo por modelo.
+    body_auto: "0",
+    fields: { medicamentos: serializePrescription(doc.items) },
+    code: newCode(),
+  }));
+}
+
+/** A lista de medicamentos guardada num item ou documento de receituário ([] se não houver). */
+export function prescriptionOf(fields: DocumentFieldValues | null | undefined): PrescriptionItem[] {
+  return parsePrescriptionItems(fields?.medicamentos);
+}
+
+/**
+ * O receituário é uma lista, não um texto: renovar ou aplicar um protocolo
+ * refaz os papéis a partir de `fields.medicamentos`, com a separação legal
+ * (simples × controle especial) feita de novo. Sem lista legível, [].
+ */
+export function prescriptionItemsFromFields(
+  fields: DocumentFieldValues | null | undefined,
+  random?: RandomSource
+): ComposerItem[] {
+  return prescriptionToItems(printableDocuments(prescriptionOf(fields)), () => generateDocumentCode(random));
+}
+
+/** "Editar" só existe onde há o que editar: um receituário sem a lista (antigo) não abre vazio. */
+export function canEditItem(item: Pick<ComposerItem, "kind" | "fields">): boolean {
+  return item.kind !== "receituario" || prescriptionOf(item.fields).length > 0;
+}
+
 /**
  * "Renovar": o mesmo documento de novo, com a data de hoje. Se o original
  * guardou modelo e campos, o texto é refeito (o modelo se ainda existir,
  * senão o padrão do tipo); senão o texto vai como está. O título é mantido.
+ * O receituário volta da lista de medicamentos — um papel por tipo de
+ * receita —, não de um modelo (receituário não tem modelo de texto).
  */
 export function seedFromDocument(
   doc: { kind: DocumentKind; subkind: string | null; title: string; body: string; fields: string | null },
   templates: ReadonlyArray<ComposerTemplate>,
   ctx: RenderContext,
   random?: RandomSource
-): ComposerItem {
+): ComposerItem[] {
   const stored = parseDocumentFields(doc.fields);
-  if (stored) {
-    return buildItem({
-      kind: doc.kind,
-      subkind: doc.subkind,
-      templateId: stored.template_id,
-      templates,
-      fields: stored.fields,
-      title: doc.title,
-      ctx,
-      random,
-    });
+  if (doc.kind === "receituario") {
+    const fromList = prescriptionItemsFromFields(stored?.fields, random);
+    if (fromList.length > 0) return fromList;
+    // Receituário antigo, sem a lista: o texto vai como estava.
+    return [buildItem({ kind: doc.kind, subkind: doc.subkind, templates, title: doc.title, body: doc.body, ctx, random })];
   }
-  return buildItem({ kind: doc.kind, subkind: doc.subkind, templates, title: doc.title, body: doc.body, ctx, random });
+  if (stored) {
+    return [
+      buildItem({
+        kind: doc.kind,
+        subkind: doc.subkind,
+        templateId: stored.template_id,
+        templates,
+        fields: stored.fields,
+        title: doc.title,
+        ctx,
+        random,
+      }),
+    ];
+  }
+  return [buildItem({ kind: doc.kind, subkind: doc.subkind, templates, title: doc.title, body: doc.body, ctx, random })];
 }
 
-/** Cada item do protocolo vira um item da pilha, com o modelo de então (ou o padrão) e código novo. */
+/**
+ * Cada item do protocolo vira um item da pilha, com o modelo de então (ou o
+ * padrão) e código novo; um receituário do protocolo volta da sua lista.
+ */
 export function applyProtocol(
   items: ReadonlyArray<ProtocolItem>,
   templates: ReadonlyArray<ComposerTemplate>,
   ctx: RenderContext,
   random?: RandomSource
 ): ComposerItem[] {
-  return items.slice(0, MAX_COMPOSER_ITEMS).map((item) =>
-    buildItem({
-      kind: item.kind,
-      subkind: item.subkind,
-      templateId: item.template_id,
-      templates,
-      fields: item.fields,
-      title: item.title,
-      ctx,
-      random,
+  return items
+    .flatMap((item): ComposerItem[] => {
+      if (item.kind === "receituario") {
+        const fromList = prescriptionItemsFromFields(item.fields, random);
+        if (fromList.length > 0) return fromList;
+      }
+      return [
+        buildItem({
+          kind: item.kind,
+          subkind: item.subkind,
+          templateId: item.template_id,
+          templates,
+          fields: item.fields,
+          title: item.title,
+          ctx,
+          random,
+        }),
+      ];
     })
-  );
+    .slice(0, MAX_COMPOSER_ITEMS);
 }
 
 /** Um modelo comum vira um item com os campos padrão; um protocolo, vários. */
@@ -241,12 +313,57 @@ export function appendItems(
   return out;
 }
 
+/**
+ * Junta uma pilha guardada (rascunho, sessionStorage) com a que já está na
+ * tela: o que tem o mesmo código é o mesmo documento e entra uma vez só.
+ * Sem isso, reabrir um rascunho depois de um F5 dobrava a pilha.
+ */
+export function mergeStacks(
+  base: ReadonlyArray<ComposerItem>,
+  current: ReadonlyArray<ComposerItem>,
+  random?: RandomSource
+): ComposerItem[] {
+  const known = new Set(base.map((item) => item.code));
+  return appendItems(
+    base,
+    current.filter((item) => !known.has(item.code)),
+    random
+  );
+}
+
 export function replaceItem(
   stack: ReadonlyArray<ComposerItem>,
   code: string,
   next: ComposerItem
 ): ComposerItem[] {
   return stack.map((item) => (item.code === code ? next : item));
+}
+
+/**
+ * "Editar" de um receituário: os papéis refeitos tomam o lugar do item, na
+ * mesma posição — podem ser dois, se entrou um medicamento de controle
+ * especial. O primeiro herda o código que o médico já via. Sem o item na
+ * pilha (foi removido no meio), acrescenta. Nunca tira outro documento para
+ * caber: o que passa do limite fica de fora (a tela não deixa chegar aqui).
+ */
+export function replaceWithItems(
+  stack: ReadonlyArray<ComposerItem>,
+  code: string | null,
+  next: ReadonlyArray<ComposerItem>,
+  random?: RandomSource
+): ComposerItem[] {
+  const at = code ? stack.findIndex((item) => item.code === code) : -1;
+  if (at < 0) return appendItems(stack, next, random);
+  const others = stack.filter((_, i) => i !== at);
+  const seen = new Set(others.map((item) => item.code));
+  const fresh: ComposerItem[] = [];
+  next.slice(0, Math.max(0, MAX_COMPOSER_ITEMS - others.length)).forEach((item, i) => {
+    let itemCode = i === 0 ? stack[at].code : item.code;
+    while (seen.has(itemCode)) itemCode = generateDocumentCode(random);
+    seen.add(itemCode);
+    fresh.push(itemCode === item.code ? item : { ...item, code: itemCode });
+  });
+  return [...stack.slice(0, at), ...fresh, ...stack.slice(at + 1)];
 }
 
 export function removeItem(stack: ReadonlyArray<ComposerItem>, code: string): ComposerItem[] {

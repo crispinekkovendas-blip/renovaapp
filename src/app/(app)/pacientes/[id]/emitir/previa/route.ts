@@ -11,7 +11,7 @@ import { formulaLines } from "@/lib/formulas";
 import { logoFor } from "@/lib/sheet-templates-db";
 import type { PdfMedication } from "@/lib/pdf/document-pdf";
 import { parseItems } from "@/lib/prescription";
-import { receiptKindFor, viasFor } from "@/lib/medications";
+import { viasForMedications } from "@/lib/document-print";
 import { patientDisplayName } from "@/lib/documents";
 import { fmtDate, todayISO } from "@/lib/format";
 
@@ -83,7 +83,7 @@ export async function POST(
   if (draft.kind === "receituario") {
     const items = parseItems(draft.medicamentos ?? null);
     if (items.length > 0) {
-      vias = viasFor(receiptKindFor(items[0].tarja));
+      vias = viasForMedications(items);
       medications = items.map((item) => ({
         name: item.name,
         quantity: item.quantity || null,
