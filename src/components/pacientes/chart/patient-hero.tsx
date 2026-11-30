@@ -97,13 +97,16 @@ export function PatientHero({
       </div>
 
       <div className="mt-4 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
-        <Link
-          href={`/pacientes/${patient.id}?aba=atendimentos&atender=1#novo-atendimento`}
-          className="btn btn-primary justify-center"
-        >
-          <IconStethoscope className="h-4 w-4 shrink-0" />
-          Novo atendimento
-        </Link>
+        {/* Registrar atendimento é de quem atende (a recepção não registra — actions.ts). */}
+        {canIssue ? (
+          <Link
+            href={`/pacientes/${patient.id}?aba=atendimentos&atender=1#novo-atendimento`}
+            className="btn btn-primary justify-center"
+          >
+            <IconStethoscope className="h-4 w-4 shrink-0" />
+            Novo atendimento
+          </Link>
+        ) : null}
         {canIssue ? (
           <Link href={emitHref} className="btn btn-outline justify-center">
             <IconFileText className="h-4 w-4 shrink-0" />

@@ -2,7 +2,10 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { headers } from "next/headers";
 import bcrypt from "bcryptjs";
+import { DUMMY_PASSWORD_HASH, lockMinutes, loginFailed, loginLockedFor, loginSucceeded } from "./login-throttle.ts";
+import { issuerProfessionalId } from "./document-permissions.ts";
 import { isAppointmentStatus, isRole, sql } from "./db";
 import type { User } from "./db";
 import { createSession, destroySession, requireRole, requireSession } from "./auth";
@@ -48,14 +51,32 @@ async function upsertSettings(entries: ReadonlyArray<readonly [string, string]>)
 
 // ---------- Autenticação ----------
 
+/** Erros seguidos vindos de um mesmo IP antes de travar (a clínica toda sai pelo mesmo IP). */
+const LOGIN_IP_MAX_FAILURES = 20;
+
+/**
+ * Login do site. O mesmo freio do app (login-throttle.ts): 5 senhas erradas
+ * para um e-mail em 15 minutos travam aquele e-mail (contando as do app); 20
+ * de um mesmo IP travam o IP. Conta inexistente também passa pelo bcrypt.
+ */
 export async function loginAction(formData: FormData): Promise<void> {
-  const email = str(formData, "email").toLowerCase();
+  const email = str(formData, "email").toLowerCase().slice(0, 200);
   const password = String(formData.get("password") ?? "");
-  const [user] = await sql<Pick<User, "id" | "name" | "role" | "professional_id" | "password_hash">>`
-    SELECT id, name, role, professional_id, password_hash FROM users WHERE email = ${email} AND active = 1`;
-  if (!user || !bcrypt.compareSync(password, user.password_hash)) {
+  const ip = (await headers()).get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
+  const ipKey = `ip:${ip}`;
+
+  const locked = Math.max(loginLockedFor(email), loginLockedFor(ipKey, Date.now(), LOGIN_IP_MAX_FAILURES));
+  if (locked > 0) redirect(`/login?erro=bloqueado&min=${lockMinutes(locked)}`);
+
+  const [user] = await sql<Pick<User, "id" | "password_hash">>`
+    SELECT id, password_hash FROM users WHERE email = ${email} AND active = 1`;
+  const ok = bcrypt.compareSync(password, user?.password_hash ?? DUMMY_PASSWORD_HASH);
+  if (!user || !ok) {
+    loginFailed(email);
+    loginFailed(ipKey);
     redirect("/login?erro=1");
   }
+  loginSucceeded(email);
   await createSession(user);
   redirect("/dashboard");
 }
@@ -270,10 +291,16 @@ export async function setAppointmentStatusAction(formData: FormData): Promise<vo
 // ---------- Prontuário ----------
 
 export async function createEncounterAction(formData: FormData): Promise<void> {
-  await requireSession();
+  // Atendimento é ato de quem atende, com a mesma regra dos documentos
+  // (document-permissions.ts): o profissional registra só em nome próprio, o
+  // admin escolhe o profissional, a recepção não registra. Até 29/11/2026
+  // qualquer perfil gravava em nome de qualquer profissional — e o registro
+  // imprime como Receituário daquele médico.
+  const session = await requireRole("admin", "profissional");
   const patientId = Number(str(formData, "patient_id"));
-  const professionalId = Number(str(formData, "professional_id"));
-  if (!patientId || !professionalId) redirect("/pacientes");
+  if (!patientId) redirect("/pacientes");
+  const professionalId = issuerProfessionalId(session, Number(str(formData, "professional_id")));
+  if (!professionalId) redirect(`/pacientes/${patientId}?aba=atendimentos&erro=profissional`);
 
   const date = str(formData, "date") || todayISO();
   const complaint = optional(formData, "complaint");
@@ -320,7 +347,8 @@ export async function createEncounterAction(formData: FormData): Promise<void> {
  * formulário viram um JSON só em `clinical_history`.
  */
 export async function saveClinicalHistoryAction(formData: FormData): Promise<void> {
-  await requireSession();
+  // Antecedentes são dado clínico: quem atende edita; a recepção só vê.
+  await requireRole("admin", "profissional");
   const id = Number(str(formData, "patient_id"));
   if (!id) redirect("/pacientes");
   const history: ClinicalHistory = Object.fromEntries(
@@ -501,7 +529,7 @@ export async function createUserAction(formData: FormData): Promise<void> {
   const email = str(formData, "email").toLowerCase();
   const password = String(formData.get("password") ?? "");
   const roleRaw = str(formData, "role");
-  if (!name || !email || password.length < 6) redirect("/configuracoes?erro=usuario");
+  if (!name || !email || password.length < 8) redirect("/configuracoes?erro=usuario");
 
   const [existing] = await sql`SELECT id FROM users WHERE email = ${email}`;
   if (existing) redirect("/configuracoes?erro=email");

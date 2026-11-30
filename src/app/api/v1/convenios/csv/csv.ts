@@ -17,9 +17,15 @@ export interface CsvRow {
 
 const HEADER = "Data;Hora;Paciente;CPF;Carteirinha;Procedimento;Valor (R$)";
 
-/** Aspas só quando o texto tem separador, aspas ou quebra de linha. */
+/**
+ * Aspas só quando o texto tem separador, aspas ou quebra de linha. Texto que
+ * começa com = + - @ (ou tab/CR) ganha um apóstrofo na frente: o Excel leria
+ * como fórmula — um nome cadastrado como `=HYPERLINK(...)` viraria link ao
+ * abrir o arquivo (injeção de fórmula em CSV).
+ */
 export function csvField(value: string): string {
-  return /[";\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
+  const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
+  return /[";\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
 }
 
 /** Centavos → "1234,50". */

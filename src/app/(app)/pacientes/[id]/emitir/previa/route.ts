@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
+import { PDFDocument, StandardFonts, degrees, rgb } from "pdf-lib";
 import { sql } from "@/lib/db";
 import type { Patient } from "@/lib/db";
 import { requireSession } from "@/lib/auth";
+import { canIssueDocuments, issuerProfessionalId } from "@/lib/document-permissions";
 import { getClinicHeader } from "@/lib/documents-db";
 import { buildDocumentPdf } from "@/lib/pdf/document-pdf";
 import { normalizeSheetStyle } from "@/lib/sheet-style";
@@ -21,12 +23,21 @@ import { fmtDate, todayISO } from "@/lib/format";
  * médico conferir antes de assinar. **Não grava nada**: nem documento, nem
  * código, nem histórico. O código que aparece é o que o compositor sorteou no
  * navegador, e só vira definitivo quando o documento for emitido.
+ *
+ * Desde 29/11/2026: só quem pode emitir pede a prévia, sempre em nome de quem
+ * assinaria (o profissional, o próprio; o admin, o escolhido — a mesma regra
+ * da emissão), e toda página sai com a marca "PRÉVIA — SEM VALIDADE". Antes,
+ * qualquer perfil tirava um PDF com a assinatura de qualquer médico e um
+ * código que /validar não conhece.
  */
 export async function POST(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  await requireSession();
+  const session = await requireSession();
+  if (!canIssueDocuments(session)) {
+    return new NextResponse("Documento médico é emitido pelo profissional ou pelo administrador.", { status: 403 });
+  }
   const { id } = await params;
   const patientId = Number(id);
   if (!Number.isInteger(patientId) || patientId <= 0) {
@@ -50,6 +61,8 @@ export async function POST(
   } catch {
     return new NextResponse("Rascunho ilegível.", { status: 400 });
   }
+  const professionalId = issuerProfessionalId(session, Number(draft.professionalId) || 0);
+  if (!professionalId) return new NextResponse("Escolha o profissional.", { status: 400 });
 
   // Três leituras independentes: de uma vez.
   const [[patient], [professional], clinic] = await Promise.all([
@@ -60,7 +73,7 @@ export async function POST(
       specialty: string;
       rqe: string | null;
       signature_image: string | null;
-    }>`SELECT * FROM professionals WHERE id = ${Number(draft.professionalId) || 0}`,
+    }>`SELECT * FROM professionals WHERE id = ${professionalId}`,
     getClinicHeader(),
   ]);
   if (!patient) return new NextResponse("Paciente não encontrado.", { status: 404 });
@@ -107,7 +120,7 @@ export async function POST(
     },
   });
 
-  return new NextResponse(Buffer.from(bytes), {
+  return new NextResponse(Buffer.from(await stampPreview(bytes)), {
     headers: {
       "Content-Type": "application/pdf",
       "Content-Disposition": "inline; filename=\"previa.pdf\"",
@@ -115,6 +128,41 @@ export async function POST(
       "Cache-Control": "no-store",
     },
   });
+}
+
+/** "PRÉVIA — SEM VALIDADE" na diagonal de toda página, e uma faixa no alto. */
+async function stampPreview(bytes: Uint8Array): Promise<Uint8Array> {
+  const pdf = await PDFDocument.load(bytes);
+  const font = await pdf.embedFont(StandardFonts.HelveticaBold);
+  const color = rgb(0.75, 0.1, 0.1);
+  const mark = "PRÉVIA — SEM VALIDADE";
+  const top = "Prévia para conferir — não é documento emitido. Emita para valer.";
+  for (const page of pdf.getPages()) {
+    const { width, height } = page.getSize();
+    const size = Math.min(width, height) / 11;
+    const w = font.widthOfTextAtSize(mark, size);
+    // Centro da página, a 45°: o texto começa meio comprimento antes do centro.
+    const k = Math.SQRT1_2;
+    page.drawText(mark, {
+      x: width / 2 - (w / 2) * k + (size / 2) * k,
+      y: height / 2 - (w / 2) * k - (size / 2) * k,
+      size,
+      font,
+      color,
+      opacity: 0.18,
+      rotate: degrees(45),
+    });
+    const topSize = 9;
+    page.drawText(top, {
+      x: (width - font.widthOfTextAtSize(top, topSize)) / 2,
+      y: height - 14,
+      size: topSize,
+      font,
+      color,
+      opacity: 0.85,
+    });
+  }
+  return pdf.save();
 }
 
 function base(): string {

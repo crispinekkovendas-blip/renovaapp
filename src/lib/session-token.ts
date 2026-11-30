@@ -38,6 +38,49 @@ export function encodeSessionToken(data: unknown, secret: string): string {
   return `${payload}.${signSession(payload, secret)}`;
 }
 
+/** A sessão vale 7 dias desde o login — o mesmo prazo do cookie, agora conferido no servidor. */
+export const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+/**
+ * O que o cookie guarda desde 29/11/2026: só quem é, quando entrou, até
+ * quando vale e uma impressão da senha. Nome, perfil e profissional vêm do
+ * banco a cada requisição (auth.ts), então mudar o perfil ou desativar a
+ * conta vale na hora; trocar a senha muda a impressão e derruba as sessões
+ * abertas em outros aparelhos.
+ */
+export interface SessionClaims {
+  userId: number;
+  /** Emitida em (ms desde 1970). */
+  iat: number;
+  /** Vale até (ms desde 1970). */
+  exp: number;
+  /** passwordFingerprint() da senha no momento do login. */
+  pw: string;
+}
+
+/** Impressão da senha guardada no cookie: um HMAC do hash, nunca o hash. */
+export function passwordFingerprint(passwordHash: string, secret: string): string {
+  return crypto.createHmac("sha256", secret).update(`senha:${passwordHash}`).digest("base64url").slice(0, 22);
+}
+
+export function sessionClaims(userId: number, passwordHash: string, secret: string, now = Date.now()): SessionClaims {
+  return { userId, iat: now, exp: now + SESSION_TTL_MS, pw: passwordFingerprint(passwordHash, secret) };
+}
+
+/**
+ * Os dados de uma sessão que ainda vale. Vencida, sem prazo (cookie de antes
+ * de 29/11/2026, que valia para sempre) ou torta → `null`.
+ */
+export function liveSessionClaims(data: unknown, now = Date.now()): SessionClaims | null {
+  if (!data || typeof data !== "object") return null;
+  const c = data as Record<string, unknown>;
+  if (typeof c.userId !== "number" || !Number.isInteger(c.userId) || c.userId <= 0) return null;
+  if (typeof c.iat !== "number" || typeof c.exp !== "number" || typeof c.pw !== "string" || !c.pw) return null;
+  // Prazo vencido, emitida "no futuro" (relógio torto) ou prazo maior que o permitido.
+  if (c.exp <= now || c.iat > now + 5 * 60_000 || c.exp - c.iat > SESSION_TTL_MS) return null;
+  return { userId: c.userId, iat: c.iat, exp: c.exp, pw: c.pw };
+}
+
 /** Os dados do cookie, se a assinatura confere; senão `null`. */
 export function decodeSessionToken(value: string | null | undefined, secret: string): unknown {
   if (!value) return null;

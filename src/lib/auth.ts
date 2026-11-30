@@ -1,11 +1,20 @@
 import { cache } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { sql } from "./db.ts";
 import type { Role, User } from "./db";
-import { SESSION_COOKIE, decodeSessionToken, encodeSessionToken, sessionSecret } from "./session-token.ts";
+import {
+  SESSION_COOKIE,
+  SESSION_TTL_MS,
+  decodeSessionToken,
+  encodeSessionToken,
+  liveSessionClaims,
+  passwordFingerprint,
+  sessionClaims,
+  sessionSecret,
+} from "./session-token.ts";
 
 const COOKIE_NAME = SESSION_COOKIE;
-const MAX_AGE = 60 * 60 * 24 * 7; // 7 dias
 
 export interface Session {
   userId: number;
@@ -22,30 +31,40 @@ export function getSessionSecret(): string {
   return sessionSecret();
 }
 
-/** Só o que a sessão guarda — quem chama não precisa buscar o usuário inteiro. */
-export async function createSession(user: Pick<User, "id" | "name" | "role" | "professional_id">): Promise<void> {
-  const session: Session = {
-    userId: user.id,
-    name: user.name,
-    role: user.role,
-    professionalId: user.professional_id,
-  };
-  const value = encodeSessionToken(session, sessionSecret());
+/**
+ * Grava o cookie da sessão: quem é, até quando vale (7 dias) e a impressão da
+ * senha atual (session-token.ts). Chamado no login e depois de trocar a
+ * própria senha, para quem trocou continuar logado.
+ */
+export async function createSession(user: Pick<User, "id" | "password_hash">): Promise<void> {
+  const secret = sessionSecret();
+  const value = encodeSessionToken(sessionClaims(user.id, user.password_hash, secret), secret);
   (await cookies()).set(COOKIE_NAME, value, {
     httpOnly: true,
     sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
     path: "/",
-    maxAge: MAX_AGE,
+    maxAge: SESSION_TTL_MS / 1000,
   });
 }
 
 /**
  * Lida uma vez por requisição: o layout, a página e as seções chamam de novo
- * sem refazer o HMAC.
+ * sem refazer nada.
+ *
+ * O cookie só diz quem é; o resto vem do banco a cada requisição. Conta
+ * desativada, senha trocada (a impressão não confere mais) ou sessão vencida
+ * → sem sessão. Até 29/11/2026 o cookie guardava nome e perfil e valia para
+ * sempre no servidor: desativar alguém não tirava o acesso.
  */
 export const getSession = cache(async (): Promise<Session | null> => {
-  const cookie = (await cookies()).get(COOKIE_NAME);
-  return decodeSessionToken(cookie?.value, sessionSecret()) as Session | null;
+  const secret = sessionSecret();
+  const claims = liveSessionClaims(decodeSessionToken((await cookies()).get(COOKIE_NAME)?.value, secret));
+  if (!claims) return null;
+  const [user] = await sql<Pick<User, "id" | "name" | "role" | "professional_id" | "password_hash">>`
+    SELECT id, name, role, professional_id, password_hash FROM users WHERE id = ${claims.userId} AND active = 1`;
+  if (!user || passwordFingerprint(user.password_hash, secret) !== claims.pw) return null;
+  return { userId: user.id, name: user.name, role: user.role, professionalId: user.professional_id };
 });
 
 export async function destroySession(): Promise<void> {

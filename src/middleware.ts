@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
-import { SESSION_COOKIE, decodeSessionToken, sessionSecret } from "@/lib/session-token";
+import { SESSION_COOKIE, decodeSessionToken, liveSessionClaims, sessionSecret } from "@/lib/session-token";
 
 /**
  * Primeira barreira do app da clínica: sem cookie de sessão válido, nenhuma
@@ -12,12 +12,14 @@ import { SESSION_COOKIE, decodeSessionToken, sessionSecret } from "@/lib/session
  * confere o acesso por conta própria (requireSession / requireRole), e
  * `page-guards.test.mjs` cobra as duas coisas: a página e esta lista.
  *
- * Aqui só se confere a sessão; o perfil (admin, profissional, recepção) é com
- * cada página. Rotas públicas (login, portal do paciente, agendamento, /api)
+ * Aqui só se confere o cookie (assinatura e prazo), sem banco; conta ativa,
+ * senha e perfil (admin, profissional, recepção) são com cada página, pelo
+ * getSession. Rotas públicas (login, portal do paciente, agendamento, /api)
  * ficam de fora de propósito.
  */
 export function middleware(request: NextRequest) {
-  if (decodeSessionToken(request.cookies.get(SESSION_COOKIE)?.value, sessionSecret())) return NextResponse.next();
+  const secret = sessionSecret();
+  if (liveSessionClaims(decodeSessionToken(request.cookies.get(SESSION_COOKIE)?.value, secret))) return NextResponse.next();
   return NextResponse.redirect(new URL("/login", request.url));
 }
 

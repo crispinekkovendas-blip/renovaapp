@@ -1,9 +1,11 @@
 import Link from "next/link";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { sql } from "@/lib/db";
 import type { ApiKey } from "@/lib/db";
 import { getSession } from "@/lib/auth";
 import { createApiKeyAction, toggleApiKeyAction } from "@/lib/actions-admin";
+import { NEW_API_KEY_COOKIE } from "@/lib/api-auth";
 import { fmtDate } from "@/lib/format";
 import { EmptyState, PageHeader, SectionTitle } from "@/components/ui";
 import { AddPanel } from "@/components/financeiro/add-panel";
@@ -21,11 +23,13 @@ const ENDPOINTS: readonly { method: "GET" | "POST"; path: string; description: s
 export default async function ApiSettingsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ nova?: string; erro?: string }>;
+  searchParams: Promise<{ ok?: string; erro?: string }>;
 }) {
   const session = await getSession();
   if (!session || session.role !== "admin") redirect("/dashboard");
-  const { nova, erro } = await searchParams;
+  const { ok, erro } = await searchParams;
+  // A chave recém-criada vem do cookie curto da action (2 min), só logo depois de criar.
+  const nova = ok === "nova" ? ((await cookies()).get(NEW_API_KEY_COOKIE)?.value ?? null) : null;
 
   const keys = await sql<ApiKey>`SELECT * FROM api_keys ORDER BY id DESC`;
 

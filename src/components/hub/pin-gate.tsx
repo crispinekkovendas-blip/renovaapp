@@ -7,7 +7,18 @@ import { Feedback } from "@/components/feedback";
  * funciona igual (<form action>). Depois de acertar, o navegador guarda o
  * cookie e volta para onde a pessoa queria ir (`redirectTo`).
  */
-export function PinGate({ token, redirectTo, error }: { token: string; redirectTo: string; error?: boolean }) {
+export function PinGate({
+  token,
+  redirectTo,
+  error,
+  locked,
+}: {
+  token: string;
+  redirectTo: string;
+  error?: boolean;
+  /** Errou demais: travado por 15 minutos (login-throttle.ts). */
+  locked?: boolean;
+}) {
   return (
     <div className="card p-6 sm:p-8">
       <p className="label">Código de acesso</p>
@@ -18,7 +29,11 @@ export function PinGate({ token, redirectTo, error }: { token: string; redirectT
         É uma proteção a mais: só quem tem este link e o seu celular vê o portal.
       </p>
 
-      {error ? (
+      {locked ? (
+        <Feedback tone="erro" className="mt-4">
+          Muitas tentativas erradas. Por segurança, o portal fica fechado por 15 minutos — ou peça à clínica um link novo.
+        </Feedback>
+      ) : error ? (
         <Feedback tone="erro" className="mt-4">
           Não bateu. Confira os 4 últimos números do celular cadastrado na clínica.
         </Feedback>

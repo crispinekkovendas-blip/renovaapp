@@ -45,7 +45,7 @@ export default async function HubReceiptPage({
   if (await portalLocked(patient, secret, today)) {
     return (
       <HubShell clinic={clinic.name}>
-        <PinGate token={token} redirectTo={`${portalPath}/recibos/${paymentId}`} error={query.erro === "pin"} />
+        <PinGate token={token} redirectTo={`${portalPath}/recibos/${paymentId}`} error={query.erro === "pin"} locked={query.erro === "pin_bloqueado"} />
       </HubShell>
     );
   }

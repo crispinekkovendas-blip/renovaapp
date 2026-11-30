@@ -49,7 +49,7 @@ export default async function HubDocumentPage({
   if (await portalLocked(patient, secret, today)) {
     return (
       <HubShell clinic={clinic.name}>
-        <PinGate token={token} redirectTo={`${portalPath}/documentos/${docId}`} error={query.erro === "pin"} />
+        <PinGate token={token} redirectTo={`${portalPath}/documentos/${docId}`} error={query.erro === "pin"} locked={query.erro === "pin_bloqueado"} />
       </HubShell>
     );
   }

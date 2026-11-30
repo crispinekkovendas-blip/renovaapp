@@ -16,8 +16,8 @@ export const SETTINGS_OK: Readonly<Record<string, string>> = {
 
 export const SETTINGS_ERRO: Readonly<Record<string, string>> = {
   email: "Já existe um usuário com esse e-mail.",
-  usuario: "Preencha nome, e-mail e uma senha com pelo menos 6 caracteres.",
-  senha_curta: "A nova senha precisa ter pelo menos 6 caracteres.",
+  usuario: "Preencha nome, e-mail e uma senha com pelo menos 8 caracteres.",
+  senha_curta: "A nova senha precisa ter pelo menos 8 caracteres.",
   cpf_prof: "CPF do profissional deve ter 11 dígitos.",
   confirmacao_limpeza: "Digite APAGAR exatamente para confirmar a limpeza.",
   assinatura_tipo: "A assinatura precisa ser uma imagem PNG ou JPG.",

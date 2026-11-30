@@ -4,9 +4,10 @@ import bcrypt from "bcryptjs";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { sql } from "./db";
-import { requireRole, requireSession } from "./auth";
+import { createSession, requireRole, requireSession } from "./auth";
 
-const MIN_LENGTH = 6;
+/** Senha nova: 8 caracteres no mínimo (até 29/11/2026 eram 6). Senhas já gravadas continuam valendo. */
+const MIN_LENGTH = 8;
 
 function str(formData: FormData, key: string): string {
   return String(formData.get(key) ?? "");
@@ -32,7 +33,10 @@ export async function changeOwnPasswordAction(formData: FormData): Promise<void>
   if (!bcrypt.compareSync(current, user.password_hash)) redirect("/conta?erro=atual");
   if (bcrypt.compareSync(next, user.password_hash)) redirect("/conta?erro=igual");
 
-  await sql`UPDATE users SET password_hash = ${bcrypt.hashSync(next, 10)} WHERE id = ${session.userId}`;
+  const hash = bcrypt.hashSync(next, 10);
+  await sql`UPDATE users SET password_hash = ${hash} WHERE id = ${session.userId}`;
+  // A senha nova derruba as sessões abertas em outros aparelhos; esta continua com um cookie novo.
+  await createSession({ id: session.userId, password_hash: hash });
   revalidatePath("/", "layout");
   redirect("/conta?ok=senha");
 }
@@ -43,7 +47,7 @@ export async function changeOwnPasswordAction(formData: FormData): Promise<void>
  * transacional configurado no projeto.
  */
 export async function adminSetPasswordAction(formData: FormData): Promise<void> {
-  await requireRole("admin");
+  const session = await requireRole("admin");
 
   const id = Number(str(formData, "id"));
   const next = str(formData, "password");
@@ -53,7 +57,10 @@ export async function adminSetPasswordAction(formData: FormData): Promise<void> 
   const [user] = await sql<{ id: number }>`SELECT id FROM users WHERE id = ${id}`;
   if (!user) redirect("/configuracoes");
 
-  await sql`UPDATE users SET password_hash = ${bcrypt.hashSync(next, 10)} WHERE id = ${id}`;
+  const hash = bcrypt.hashSync(next, 10);
+  await sql`UPDATE users SET password_hash = ${hash} WHERE id = ${id}`;
+  // As sessões abertas daquela conta caem (auth.ts); se o admin trocou a própria, segue logado.
+  if (id === session.userId) await createSession({ id, password_hash: hash });
   revalidatePath("/", "layout");
   redirect("/configuracoes?ok=senha");
 }

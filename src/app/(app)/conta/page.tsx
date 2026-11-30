@@ -7,7 +7,7 @@ import { ROLE_LABEL } from "../configuracoes/roles";
 
 const ERROS: Readonly<Record<string, string>> = {
   atual: "Senha atual incorreta.",
-  curta: "A nova senha precisa ter pelo menos 6 caracteres.",
+  curta: "A nova senha precisa ter pelo menos 8 caracteres.",
   confirmacao: "A confirmação não bate com a nova senha.",
   igual: "A nova senha é igual à atual. Escolha outra.",
 };
@@ -59,13 +59,13 @@ export default async function ContaPage({
               id="password"
               name="password"
               required
-              minLength={6}
+              minLength={8}
               autoComplete="new-password"
               enterKeyHint="next"
               aria-describedby="password-hint"
             />
             <p id="password-hint" className="mt-1 text-xs text-pine-900/50">
-              Mínimo de 6 caracteres.
+              Mínimo de 8 caracteres.
             </p>
           </div>
           <div>
@@ -78,7 +78,7 @@ export default async function ContaPage({
               id="password_confirm"
               name="password_confirm"
               required
-              minLength={6}
+              minLength={8}
               autoComplete="new-password"
             />
           </div>

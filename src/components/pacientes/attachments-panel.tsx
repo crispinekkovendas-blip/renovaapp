@@ -15,6 +15,8 @@ type Props = {
   patientId: number;
   encounters: EncounterRef[];
   attachments: Attachment[];
+  /** Excluir é de quem atende (admin e profissional); a recepção envia e abre. O servidor também confere. */
+  canDelete?: boolean;
 };
 
 const ACCEPT = ALLOWED_MIME_TYPES.join(",");
@@ -36,7 +38,7 @@ function byDateDesc(a: EncounterRef, b: EncounterRef): number {
   return b.id - a.id;
 }
 
-export function AttachmentsPanel({ patientId, encounters, attachments }: Props) {
+export function AttachmentsPanel({ patientId, encounters, attachments, canDelete = true }: Props) {
   const router = useRouter();
   const formRef = useRef<HTMLFormElement>(null);
   const [error, setError] = useState<string | null>(null);
@@ -181,15 +183,17 @@ export function AttachmentsPanel({ patientId, encounters, attachments }: Props) 
                     {tiedDate ? ` · Atendimento de ${fmtDate(tiedDate)}` : ""}
                   </span>
                 </a>
-                <button
-                  type="button"
-                  className="btn btn-ghost shrink-0 px-3 py-1 text-xs text-rose-600"
-                  onClick={() => handleDelete(attachment.id)}
-                  aria-label={`Excluir ${attachment.file_name}`}
-                  disabled={refreshing}
-                >
-                  Excluir
-                </button>
+                {canDelete ? (
+                  <button
+                    type="button"
+                    className="btn btn-ghost shrink-0 px-3 py-1 text-xs text-rose-600"
+                    onClick={() => handleDelete(attachment.id)}
+                    aria-label={`Excluir ${attachment.file_name}`}
+                    disabled={refreshing}
+                  >
+                    Excluir
+                  </button>
+                ) : null}
               </div>
             );
           })}

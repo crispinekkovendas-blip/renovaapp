@@ -118,7 +118,7 @@ export function UsersSection({
               id="user-password"
               name="password"
               required
-              minLength={6}
+              minLength={8}
               autoComplete="new-password"
             />
           </div>
@@ -189,12 +189,12 @@ function UserRow({ user, isSelf }: { user: UserListItem; isSelf: boolean }) {
               id={`pw-${user.id}`}
               name="password"
               required
-              minLength={6}
+              minLength={8}
               autoComplete="new-password"
               aria-describedby={`pw-${user.id}-hint`}
             />
             <p id={`pw-${user.id}-hint`} className="mt-1 text-[11px] text-pine-900/50">
-              Mínimo 6 caracteres. A senha atual não é necessária.
+              Mínimo 8 caracteres. A senha atual não é necessária.
             </p>
             <button type="submit" className="btn btn-primary mt-2 w-full py-1 text-xs">
               Definir senha

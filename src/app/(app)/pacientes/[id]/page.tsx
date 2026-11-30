@@ -254,7 +254,7 @@ export default async function PatientPage({
             />
           </SummaryList>
 
-          <HistoryCard patientId={patient.id} history={history} showGyn={showGyn} />
+          <HistoryCard patientId={patient.id} history={history} showGyn={showGyn} canEdit={session.role !== "recepcao"} />
 
           <HubSubmissions
             patientId={patient.id}
@@ -270,14 +270,20 @@ export default async function PatientPage({
             <SectionTitle>Prontuário</SectionTitle>
             <span className="text-xs font-bold text-pine-900/45">{encounterCountLabel(encounters.length)}</span>
           </div>
-          <NewEncounterForm
-            patientId={patient.id}
-            patientSex={patient.sex}
-            professionals={professionals}
-            // Na consulta em andamento sem registro ainda, o formulário já vem aberto.
-            open={atender === "1" || (visit !== null && encounterToday === null)}
-            defaultProfessionalId={visit?.professional_id ?? session.professionalId}
-          />
+          {/* Registrar é de quem atende (mesma regra do servidor): o profissional só em nome
+              próprio, o admin escolhe; a recepção vê a linha do tempo. */}
+          {canIssue ? (
+            <NewEncounterForm
+              patientId={patient.id}
+              patientSex={patient.sex}
+              professionals={
+                session.role === "profissional" ? professionals.filter((p) => p.id === session.professionalId) : professionals
+              }
+              // Na consulta em andamento sem registro ainda, o formulário já vem aberto.
+              open={atender === "1" || (visit !== null && encounterToday === null)}
+              defaultProfessionalId={session.role === "profissional" ? session.professionalId : (visit?.professional_id ?? session.professionalId)}
+            />
+          ) : null}
           <EncounterTimeline patientId={patient.id} encounters={encounters} />
         </section>
       ) : null}
@@ -316,6 +322,7 @@ export default async function PatientPage({
                 patientId={patient.id}
                 encounters={encounters.map((e) => ({ id: e.id, date: e.date }))}
                 attachments={attachments}
+                canDelete={session.role !== "recepcao"}
               />
             </section>
           </div>

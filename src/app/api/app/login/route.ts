@@ -3,16 +3,13 @@ import { sql } from "@/lib/db";
 import type { Role } from "@/lib/db";
 import { getSessionSecret } from "@/lib/auth";
 import { signAppToken } from "@/lib/app-token";
-import { loginFailed, loginLockedFor, loginSucceeded } from "@/lib/login-throttle";
+import { DUMMY_PASSWORD_HASH, lockMinutes, loginFailed, loginLockedFor, loginSucceeded } from "@/lib/login-throttle";
 
 /**
  * Login do app Android (Guia clínico): a mesma conta e a mesma conferência do
  * login do site (conta ativa, senha), mas devolve um token em vez do cookie.
  * Só administrador e profissional — o guia é para quem atende.
  */
-
-// Conta inexistente também passa pelo bcrypt: a resposta não denuncia quais e-mails existem.
-const DUMMY_HASH = bcrypt.hashSync("renova-guia-conta-inexistente", 10);
 
 export async function POST(request: Request) {
   let body: { email?: unknown; password?: unknown };
@@ -30,14 +27,14 @@ export async function POST(request: Request) {
   const locked = loginLockedFor(email);
   if (locked > 0) {
     return Response.json(
-      { error: `Muitas tentativas com este e-mail. Tente de novo em ${Math.ceil(locked / 60_000)} min.` },
+      { error: `Muitas tentativas com este e-mail. Tente de novo em ${lockMinutes(locked)} min.` },
       { status: 429 }
     );
   }
 
   const [user] = await sql<{ id: number; name: string; role: Role; password_hash: string }>`
     SELECT id, name, role, password_hash FROM users WHERE email = ${email} AND active = 1`;
-  const ok = bcrypt.compareSync(password, user?.password_hash ?? DUMMY_HASH);
+  const ok = bcrypt.compareSync(password, user?.password_hash ?? DUMMY_PASSWORD_HASH);
   if (!user || !ok) {
     loginFailed(email);
     return Response.json({ error: "E-mail ou senha incorretos." }, { status: 401 });

@@ -50,6 +50,13 @@ const NEWS: readonly { date: string; items: readonly string[] }[] = [
   {
     date: "29 de novembro de 2026",
     items: [
+      "Entre de novo uma vez: depois desta atualização, todos precisam digitar e-mail e senha. A sessão vale 7 dias e agora é conferida no servidor a cada tela — desativar um usuário ou trocar a senha dele encerra na hora as sessões abertas em qualquer aparelho. Quem troca a própria senha continua logado no aparelho em que trocou.",
+      "Login com freio: 5 senhas erradas para o mesmo e-mail em 15 minutos travam aquele e-mail por 15 minutos (como já era no app). Senha nova precisa de pelo menos 8 caracteres; as senhas atuais continuam valendo.",
+      "Prontuário: registrar atendimento e editar antecedentes é de quem atende. O profissional registra sempre em nome próprio; o administrador escolhe o profissional. A recepção continua vendo a ficha, enviando anexos e imprimindo o que já foi emitido; excluir anexo passou a ser do profissional ou do administrador.",
+      "“Ver o PDF real” no compositor: só para quem emite, sempre em nome de quem vai assinar, e com “PRÉVIA — SEM VALIDADE” em toda página. O documento de verdade sai ao emitir, como sempre.",
+      "Portal do paciente com código de acesso: 5 códigos errados fecham o portal daquele paciente por 15 minutos. Remarcar, avaliar, pré-consulta, pedir renovação, ligar os avisos no celular e “adicionar à agenda” também passam a pedir o código.",
+      "Faturamento em CSV (Financeiro › Convênios): só administrador e recepção baixam. Texto que começa com “=”, “+”, “-” ou “@” sai como texto no Excel, nunca como fórmula.",
+      "Chave de API nova (Configurações › API) aparece na tela por 2 minutos, sem passar pelo endereço da página — antes ela ficava no histórico do navegador.",
       "Segurança: toda tela do sistema confere o login por conta própria, e o servidor recusa qualquer página da clínica sem uma sessão válida antes de montá-la. Uma revisão completa achou telas (lista de pacientes, agenda, Financeiro, relatórios) que confiavam só na moldura do sistema para isso.",
       "Super Inteligência: perguntas que só diferem em “com” e “sem” (dor torácica com ou sem supra de ST), na unidade (mg ou mL, kg ou mg) ou no prazo deixaram de dividir a mesma resposta guardada. As respostas guardadas antes disso deixam de ser usadas: cada pergunta é respondida de novo na primeira vez.",
       "Valores com ponto decimal: “250.50” no preço da consulta ou num pagamento agora vale R$ 250,50 (antes virava R$ 25.050,00). “1.250” continua sendo mil duzentos e cinquenta.",

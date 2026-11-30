@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { sql } from "./db";
 import { requireRole } from "./auth";
+import { issuerProfessionalId } from "./document-permissions.ts";
 import { generateOnce } from "./gemini";
 import { parseMoneyBR, todayISO } from "./format";
 import { optional, str } from "./form-fields.ts";
@@ -279,7 +280,8 @@ export async function saveWhatsappEncounterAction(formData: FormData): Promise<v
   const { current, thread } = await loadCase(formData);
   const patientId = thread.patient_id;
   if (!patientId) redirect(casePath(current.id, "erro=paciente"));
-  const professionalId = Number(str(formData, "professional_id")) || session.professionalId || current.professional_id;
+  // Mesma regra do prontuário: o profissional registra em nome próprio; o admin, pelo escolhido.
+  const professionalId = issuerProfessionalId(session, Number(str(formData, "professional_id")) || current.professional_id || 0);
   if (!professionalId) redirect(casePath(current.id, "erro=profissional") + "#resumo");
 
   const date = todayISO();

@@ -143,6 +143,10 @@ export const CHART_FLASH = {
       tone: "aviso",
       text: "Documento médico é emitido pelo profissional (ou pelo administrador). A recepção pode imprimir e enviar os já emitidos.",
     },
+    profissional: {
+      tone: "erro",
+      text: "Atendimento não salvo: escolha o profissional. Quem tem perfil de profissional registra em nome próprio — se o seu usuário não está ligado a um profissional, peça ao administrador em Configurações.",
+    },
   },
 } as const;
 

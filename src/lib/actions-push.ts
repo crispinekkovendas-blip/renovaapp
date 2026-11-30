@@ -4,6 +4,7 @@ import { sql } from "./db";
 import { getSessionSecret } from "./auth";
 import { verifyPatientToken } from "./patient-token";
 import { todayISO } from "./format";
+import { portalLocked } from "./hub";
 
 /**
  * Assinaturas de Web Push do portal do paciente. Ações públicas, sem sessão:
@@ -53,6 +54,9 @@ export async function subscribePushAction(
 ): Promise<PushActionResult> {
   const verified = verifyPatientToken(String(token ?? ""), getSessionSecret(), todayISO());
   if (!verified) return { ok: false, error: "token" };
+  // Com o código de acesso ligado, só quem passou pelo PIN assina os avisos deste paciente.
+  const [patient] = await sql<{ id: number; phone: string | null }>`SELECT id, phone FROM patients WHERE id = ${verified.patientId}`;
+  if (!patient || (await portalLocked(patient, getSessionSecret(), todayISO()))) return { ok: false, error: "token" };
 
   const valid = validSubscription(sub);
   if (!valid) return { ok: false, error: "assinatura" };

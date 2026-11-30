@@ -9,6 +9,10 @@ export async function GET(request: Request) {
   if (!session) {
     return Response.json({ error: "unauthorized" }, { status: 401 });
   }
+  // Faturamento é do Financeiro: os mesmos perfis da página (admin e recepção).
+  if (session.role !== "admin" && session.role !== "recepcao") {
+    return Response.json({ error: "forbidden" }, { status: 403 });
+  }
 
   try {
     const url = new URL(request.url);

@@ -19,6 +19,8 @@ import {
   serializeRenewalAnswers,
 } from "./hub-forms.ts";
 import { PIN_COOKIE_DAYS, pinCookieName, pinMatches, signPinCookie } from "./hub-pin.ts";
+import { loginFailed, loginLockedFor, loginSucceeded } from "./login-throttle.ts";
+import { portalLocked } from "./hub";
 
 /**
  * O que o paciente manda pelo portal (`/p/[token]`): pedido de remarcação,
@@ -47,6 +49,19 @@ function verifiedPatient(token: string): number {
   const verified = verifyPatientToken(token, getSessionSecret(), todayISO());
   if (!verified) redirect(`/p/${encodeURIComponent(token || "invalido")}`);
   return verified.patientId;
+}
+
+/**
+ * O paciente do link, para as ações que gravam (remarcar, avaliar,
+ * pré-consulta, renovação): com o código de acesso ligado, só depois do PIN —
+ * como as páginas. Até 29/11/2026 quem tinha só o link conseguia mandar
+ * pedidos em nome do paciente mesmo com o portal trancado.
+ */
+async function unlockedPatient(token: string): Promise<number> {
+  const patientId = verifiedPatient(token);
+  const [patient] = await sql<{ id: number; phone: string | null }>`SELECT id, phone FROM patients WHERE id = ${patientId}`;
+  if (!patient || (await portalLocked(patient, getSessionSecret(), todayISO()))) redirect(`/p/${token}`);
+  return patientId;
 }
 
 /**
@@ -98,7 +113,7 @@ async function alreadySent(appointmentId: number, kind: string, pendingOnly: boo
 
 export async function requestRescheduleAction(formData: FormData): Promise<void> {
   const token = str(formData, "token");
-  const patientId = verifiedPatient(token);
+  const patientId = await unlockedPatient(token);
   const back = (query: string) => `/p/${token}${query}`;
 
   const appointmentId = Number(str(formData, "appointment_id"));
@@ -128,7 +143,7 @@ export async function requestRescheduleAction(formData: FormData): Promise<void>
 
 export async function rateVisitAction(formData: FormData): Promise<void> {
   const token = str(formData, "token");
-  const patientId = verifiedPatient(token);
+  const patientId = await unlockedPatient(token);
   const back = (query: string) => `/p/${token}${query}`;
 
   const appointmentId = Number(str(formData, "appointment_id"));
@@ -161,7 +176,7 @@ export async function rateVisitAction(formData: FormData): Promise<void> {
 
 export async function preConsultAction(formData: FormData): Promise<void> {
   const token = str(formData, "token");
-  const patientId = verifiedPatient(token);
+  const patientId = await unlockedPatient(token);
   const back = (query: string) => `/p/${token}${query}`;
 
   const appointmentId = Number(str(formData, "appointment_id"));
@@ -202,7 +217,7 @@ interface OwnedPrescription {
 
 export async function requestRenewalAction(formData: FormData): Promise<void> {
   const token = str(formData, "token");
-  const patientId = verifiedPatient(token);
+  const patientId = await unlockedPatient(token);
   const back = (query: string) => `/p/${token}${query}`;
 
   // A receita precisa ser deste paciente e estar de pé (não excluída na Memed).
@@ -270,7 +285,15 @@ export async function unlockPortalAction(formData: FormData): Promise<void> {
   const [patient] = await sql<{ phone: string | null }>`SELECT phone FROM patients WHERE id = ${patientId}`;
   if (!patient) redirect(`/p/${token}`);
 
-  if (!pinMatches(str(formData, "pin"), patient.phone)) redirect(`${target}?erro=pin`);
+  // 5 erros em 15 minutos fecham o portal deste paciente por 15 minutos: sem
+  // isso, as 10.000 combinações de 4 dígitos caíam em minutos.
+  const pinKey = `pin:${patientId}`;
+  if (loginLockedFor(pinKey) > 0) redirect(`${target}?erro=pin_bloqueado`);
+  if (!pinMatches(str(formData, "pin"), patient.phone)) {
+    loginFailed(pinKey);
+    redirect(`${target}?erro=${loginLockedFor(pinKey) > 0 ? "pin_bloqueado" : "pin"}`);
+  }
+  loginSucceeded(pinKey);
 
   const expiresAt = addDaysISO(todayISO(), PIN_COOKIE_DAYS);
   (await cookies()).set(pinCookieName(patientId), signPinCookie(patientId, expiresAt, getSessionSecret()), {

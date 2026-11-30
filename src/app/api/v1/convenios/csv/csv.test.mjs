@@ -6,6 +6,12 @@ test("csvField quotes only when needed and doubles inner quotes", () => {
   assert.equal(csvField("Ana Souza"), "Ana Souza");
   assert.equal(csvField("a;b"), '"a;b"');
   assert.equal(csvField('Dr. "Zé"'), '"Dr. ""Zé"""');
+  // Começo de fórmula vira texto (o Excel não executa).
+  assert.equal(csvField('=HYPERLINK("http://x";"a")'), `"'=HYPERLINK(""http://x"";""a"")"`);
+  assert.equal(csvField("+5511999"), "'+5511999");
+  assert.equal(csvField("@SUM(A1)"), "'@SUM(A1)");
+  assert.equal(csvField("-1"), "'-1");
+  assert.equal(csvField("Consulta - retorno"), "Consulta - retorno");
   assert.equal(csvField("linha\noutra"), '"linha\noutra"');
   assert.equal(csvField(""), "");
 });

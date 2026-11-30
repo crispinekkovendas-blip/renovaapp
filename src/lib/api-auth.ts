@@ -15,3 +15,10 @@ export async function requireApiKey(request: Request): Promise<boolean> {
 export function unauthorized(): Response {
   return Response.json({ error: "unauthorized" }, { status: 401 });
 }
+
+/**
+ * A chave recém-criada chega à página de Configurações › API num cookie de 2
+ * minutos, só daquela página — e não mais na URL (`?nova=rnv_...`), que ficava
+ * no histórico do navegador e nos logs de acesso da Vercel.
+ */
+export const NEW_API_KEY_COOKIE = "renova_api_nova";

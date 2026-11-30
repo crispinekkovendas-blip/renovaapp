@@ -37,7 +37,12 @@ export async function GET(_request: Request, { params }: Context) {
 }
 
 export async function DELETE(_request: Request, { params }: Context) {
-  if (!(await getSession())) return unauthorized();
+  const session = await getSession();
+  if (!session) return unauthorized();
+  // Anexo é parte do prontuário: excluir (sem volta) é de quem atende, não da recepção.
+  if (session.role !== "admin" && session.role !== "profissional") {
+    return Response.json({ error: "Falha ao excluir: só o profissional ou o administrador exclui anexos." }, { status: 403 });
+  }
   const id = parsePositiveId((await params).id);
   if (id === null) return notFound();
 

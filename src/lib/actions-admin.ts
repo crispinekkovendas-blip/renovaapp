@@ -2,9 +2,11 @@
 
 import crypto from "node:crypto";
 import { revalidatePath } from "next/cache";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { sql } from "./db";
 import { getSession } from "./auth";
+import { NEW_API_KEY_COOKIE } from "./api-auth";
 
 async function requireAdmin() {
   const session = await getSession();
@@ -21,8 +23,15 @@ export async function createApiKeyAction(formData: FormData): Promise<void> {
   const hash = crypto.createHash("sha256").update(token).digest("hex");
   await sql`INSERT INTO api_keys (label, key_hash, key_prefix)
     VALUES (${label}, ${hash}, ${token.slice(0, 12)})`;
+  (await cookies()).set(NEW_API_KEY_COOKIE, token, {
+    httpOnly: true,
+    sameSite: "strict",
+    secure: process.env.NODE_ENV === "production",
+    path: "/configuracoes/api",
+    maxAge: 120,
+  });
   revalidatePath("/", "layout");
-  redirect(`/configuracoes/api?nova=${token}`);
+  redirect("/configuracoes/api?ok=nova");
 }
 
 export async function toggleApiKeyAction(formData: FormData): Promise<void> {

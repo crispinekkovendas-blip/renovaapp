@@ -42,7 +42,12 @@ no app ou no guia:
 1. gera os arquivos de teste a partir do site (`npm run app:fixtures`);
 2. roda os testes de unidade e monta o APK assinado (artefato `guia-renova-apk`);
 3. liga um emulador (Android 14), roda o app de ponta a ponta contra um servidor
-   falso e publica uma foto de cada tela (artefato `fotos-do-emulador`).
+   falso e tira uma foto de cada tela. As fotos e os relatórios de teste
+   mostram o guia licenciado, e o repositório é público: sobem **cifrados**
+   (artefatos `emulador-cifrado` e `relatorio-testes-unidade-cifrado`, chave
+   no segredo `ARTIFACT_KEY`; sem ele, não sobem). Para abrir:
+   `node scripts/app/open-artifact.mjs emulador.tar.gz.enc` (a chave vem de
+   `ARTIFACT_KEY` ou de `~/.renova-android/artifact-key`).
 
 Para publicar o APK como release: Actions › "Android — Guia Renova" › Run
 workflow › marcar "Publicar o APK". Ou: `gh workflow run android.yml -f publish=true --ref memed-fase-0`.

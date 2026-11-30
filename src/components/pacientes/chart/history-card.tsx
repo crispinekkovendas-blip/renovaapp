@@ -16,11 +16,14 @@ export function HistoryCard({
   patientId,
   history,
   showGyn,
+  canEdit = true,
 }: {
   patientId: number;
   history: ClinicalHistory;
   /** Gineco-obstétricos só para quem não está cadastrado como sexo masculino. */
   showGyn: boolean;
+  /** Quem atende edita; a recepção só lê (o servidor também recusa). */
+  canEdit?: boolean;
 }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<ClinicalHistory>(history);
@@ -33,7 +36,7 @@ export function HistoryCard({
     <section id="antecedentes" className="scroll-mt-20">
       <div className="mb-3 flex items-baseline justify-between gap-2">
         <SectionTitle>Antecedentes</SectionTitle>
-        {!editing ? (
+        {!editing && canEdit ? (
           <button
             type="button"
             onClick={() => {
@@ -57,6 +60,8 @@ export function HistoryCard({
               </div>
             ))}
           </dl>
+        ) : !canEdit ? (
+          <p className="card px-4 py-4 text-sm font-bold text-pine-950 sm:px-5">Nenhum antecedente registrado</p>
         ) : (
           <button
             type="button"

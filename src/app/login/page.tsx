@@ -16,11 +16,12 @@ export const metadata: Metadata = {
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ erro?: string }>;
+  searchParams: Promise<{ erro?: string; min?: string }>;
 }) {
   const session = await getSession();
   if (session) redirect("/dashboard");
-  const { erro } = await searchParams;
+  const { erro, min } = await searchParams;
+  const minutes = Math.min(15, Math.max(1, Number(min) || 15));
 
   return (
     <main className="theme-app grid min-h-screen min-h-dvh lg:grid-cols-[1.1fr_1fr]">
@@ -73,7 +74,9 @@ export default async function LoginPage({
 
           {erro ? (
             <Feedback tone="erro" className="mt-4">
-              E-mail ou senha inválidos.
+              {erro === "bloqueado"
+                ? `Muitas tentativas erradas. Por segurança, tente de novo em ${minutes} min.`
+                : "E-mail ou senha inválidos."}
             </Feedback>
           ) : null}
 

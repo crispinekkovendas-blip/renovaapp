@@ -2,7 +2,7 @@ import { sql } from "@/lib/db";
 import { getSessionSecret } from "@/lib/auth";
 import { verifyPatientToken } from "@/lib/patient-token";
 import { todayISO } from "@/lib/format";
-import { hubClinic, nextAppointmentFor } from "@/lib/hub";
+import { hubClinic, nextAppointmentFor, portalLocked } from "@/lib/hub";
 import { buildIcs } from "@/lib/ics";
 
 /**
@@ -27,9 +27,11 @@ export async function GET(request: Request, { params }: { params: Promise<{ toke
   const verified = verifyPatientToken(token, getSessionSecret(), today);
   if (!verified) return new Response("Link vencido ou inválido.", { status: 404 });
 
-  const [patient] = await sql<{ id: number; name: string }>`
-    SELECT id, name FROM patients WHERE id = ${verified.patientId}`;
+  const [patient] = await sql<{ id: number; name: string; phone: string | null }>`
+    SELECT id, name, phone FROM patients WHERE id = ${verified.patientId}`;
   if (!patient) return new Response("Link vencido ou inválido.", { status: 404 });
+  // Com o código de acesso ligado, o arquivo (data, profissional, sala da teleconsulta) só depois do PIN.
+  if (await portalLocked(patient, getSessionSecret(), today)) return new Response("Digite o código de acesso no portal.", { status: 403 });
 
   const [next, clinic] = await Promise.all([nextAppointmentFor(patient.id, today), hubClinic()]);
   if (!next) return new Response("Nenhuma consulta marcada.", { status: 404 });
