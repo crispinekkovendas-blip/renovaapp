@@ -35,7 +35,7 @@ export function MobileTopBar({ name }: { name: string }) {
   const initial = name.trim().charAt(0).toUpperCase() || "?";
 
   return (
-    <header className="sticky top-0 z-30 flex items-center gap-3 border-b border-[var(--color-line)] bg-white/90 px-4 pt-[env(safe-area-inset-top)] backdrop-blur-md md:hidden print:hidden">
+    <header className="app-topbar sticky top-0 z-30 flex items-center gap-3 border-b border-[var(--color-line)] bg-white/90 px-4 pt-[env(safe-area-inset-top)] backdrop-blur-md md:hidden print:hidden">
       <div className="flex h-14 min-w-0 flex-1 items-center gap-3">
         <Link
           href="/dashboard"
@@ -95,7 +95,7 @@ export function MobileTabBar({ name, role }: { name: string; role: Role }) {
     <>
       <nav
         aria-label="Navegação principal"
-        className="fixed inset-x-0 bottom-0 z-40 border-t border-[var(--color-line)] bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md md:hidden print:hidden"
+        className="app-tabbar fixed inset-x-0 bottom-0 z-40 border-t border-[var(--color-line)] bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md md:hidden print:hidden"
       >
         <ul className="mx-auto flex max-w-lg">
           {tabs.map((item) => {

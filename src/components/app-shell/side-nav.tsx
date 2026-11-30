@@ -44,7 +44,7 @@ export function SideNav({ name, role }: { name: string; role: Role }) {
   const initial = name.trim().charAt(0).toUpperCase() || "?";
 
   return (
-    <aside className="group/side sticky top-0 hidden h-dvh w-16 shrink-0 flex-col border-r border-[var(--color-line)] bg-white px-2 py-4 short:py-3 md:flex lg:w-56 lg:px-3 print:hidden peek:fixed peek:left-0 peek:z-40 peek:w-60 peek:-translate-x-[calc(100%-14px)] peek:px-3 peek:transition-[translate,box-shadow] peek:delay-200 peek:duration-200 peek:ease-out peek:hover:translate-x-0 peek:hover:shadow-[8px_0_32px_-12px_rgba(18,26,38,0.25)] peek:hover:delay-75 peek:has-[:focus-visible]:translate-x-0 peek:has-[:focus-visible]:delay-0">
+    <aside className="app-sidebar group/side sticky top-0 hidden h-dvh w-16 shrink-0 flex-col border-r border-[var(--color-line)] bg-white px-2 py-4 short:py-3 md:flex lg:w-56 lg:px-3 print:hidden peek:fixed peek:left-0 peek:z-40 peek:w-60 peek:-translate-x-[calc(100%-14px)] peek:px-3 peek:transition-[translate,box-shadow] peek:delay-200 peek:duration-200 peek:ease-out peek:hover:translate-x-0 peek:hover:shadow-[8px_0_32px_-12px_rgba(18,26,38,0.25)] peek:hover:delay-75 peek:has-[:focus-visible]:translate-x-0 peek:has-[:focus-visible]:delay-0">
       {/* A lingueta: sai da borda da barra escondida com o ícone de menu, para
           dizer que há navegação ali. Passar o mouse nela abre (é filha da barra). */}
       <span
@@ -75,7 +75,7 @@ export function SideNav({ name, role }: { name: string; role: Role }) {
       </span>
       {/* Escondida, só a alça aparece: o conteúdo esmaece para não vazar pela faixa. */}
       <div className="flex min-h-0 flex-1 flex-col peek:opacity-0 peek:transition-opacity peek:delay-200 peek:duration-150 peek:group-hover/side:opacity-100 peek:group-hover/side:delay-75 peek:group-has-[:focus-visible]/side:opacity-100 peek:group-has-[:focus-visible]/side:delay-0">
-        <Link href="/dashboard" className="mb-5 flex shrink-0 items-center gap-2.5 px-1.5 short:mb-3 lg:px-2" aria-label="Início">
+        <Link href="/dashboard" className="app-brand mb-5 flex shrink-0 items-center gap-2.5 px-1.5 short:mb-3 lg:px-2" aria-label="Início">
           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-pine-950 text-base font-extrabold text-white">
             S
           </span>

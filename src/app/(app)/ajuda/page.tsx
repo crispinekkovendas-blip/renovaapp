@@ -48,6 +48,12 @@ const STEPS: readonly Step[] = [
 
 const NEWS: readonly { date: string; items: readonly string[] }[] = [
   {
+    date: "30 de novembro de 2026",
+    items: [
+      "Tema Clássico: o visual de vidro e relevo dos primeiros iPhones — fundo listrado, barra de título azul-acinzentada brilhante, a seção escolhida do menu em azul, botões com brilho e, no celular, a barra de abas preta. Escolha em Minha conta (clique no seu nome, no pé do menu; no celular, em Mais), ao lado de claro, escuro e Marte. Vale só para o aparelho em que foi escolhido; as folhas dos documentos e os PDFs continuam iguais.",
+    ],
+  },
+  {
     date: "29 de novembro de 2026",
     items: [
       "Receituário: “Renovar” voltou a funcionar. A receita renovada entra com os mesmos medicamentos, separada de novo em simples e controle especial, e já com o texto pronto — antes a emissão parava em “um dos documentos ficou sem texto”. Protocolo que tem receituário também.",

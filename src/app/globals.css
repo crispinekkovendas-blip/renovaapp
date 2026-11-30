@@ -2,6 +2,7 @@
 @import "./theme-dark.css";
 @import "./theme-mars.css";
 @import "./mars.css";
+@import "./theme-ios.css";
 
 /* Tela de computador com mouse: a barra lateral fica escondida e aparece ao
    passar o mouse na borda esquerda. Tablet (toque) continua com o trilho fixo. */
@@ -12,6 +13,9 @@
 
 /* Só no tema Marte (html[data-theme="mars"]): `mars:uppercase`, `mars:block`… */
 @custom-variant mars (&:where([data-theme="mars"], [data-theme="mars"] *));
+
+/* Só no tema Clássico (html[data-theme="ios"]). */
+@custom-variant ios (&:where([data-theme="ios"], [data-theme="ios"] *));
 
 @theme {
   /* "Tevet & Iyar": corporativo. Tevet (♑, Saturno) dá a estrutura em azul-marinho

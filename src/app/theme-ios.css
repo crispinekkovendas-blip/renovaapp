@@ -1,0 +1,244 @@
+/* Tema Clássico (html[data-theme="ios"]): o visual de vidro e relevo dos
+   primeiros iPhones. Feito só com CSS — degradês, sombras e linhas —, sem
+   imagem, ícone ou fonte copiados.
+
+   O que dá a cara: o fundo listrado cinza-azulado, a barra de título em vidro
+   azul-acinzentado com o título branco em relevo, a linha escolhida em azul
+   brilhante, botões com brilho na metade de cima e a barra de abas preta do
+   celular. O resto (cartões brancos, campos, tabelas) fica quieto.
+
+   Três camadas, de propósito:
+   - cores e medidas (variáveis) soltas, como em theme-mars.css;
+   - componentes (.card, .btn, .nav-pill…) em `@layer components`, para uma
+     classe utilitária no elemento (`bg-rose-700` no botão de revogar)
+     continuar mandando — o brilho é uma película translúcida por cima da cor,
+     então o botão vermelho sai vermelho e brilhante;
+   - a moldura (.app-sidebar, .app-topbar, .app-tabbar) solta, porque ali o
+     `bg-white` utilitário da marcação precisa perder.
+   A folha A4 e o que é papel (.theme-paper, .theme-light, .print-area) ficam
+   de fora. */
+
+html[data-theme="ios"] {
+  color-scheme: light;
+  --font-sans: "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --font-display: "Helvetica Neue", Helvetica, Arial, sans-serif;
+
+  --color-paper: #c5ccd4;
+  --color-ink: #000000;
+  --color-line: #c3c9cf;
+  --color-muted: #6d7482;
+  /* Links e detalhes no azul-ardósia das listas de ajustes. */
+  --color-pine-500: #4a7fd0;
+  --color-pine-600: #385487;
+  --color-pine-700: #2d4874;
+  /* Fundos de destaque e avatares: branco-azulado em vez do pêssego. */
+  --color-peach-100: #f3f6fa;
+  --color-peach-200: #d5deea;
+  /* Cantos de lista agrupada: ~10px em tudo que era bem redondo. */
+  --radius-xl: 8px;
+  --radius-2xl: 10px;
+  --radius-3xl: 12px;
+  --radius-4xl: 14px;
+
+  /* As receitas do vidro, usadas abaixo. */
+  --ios-bar: linear-gradient(#b0bccd 0%, #889bb3 50%, #8195af 50%, #6d84a2 100%);
+  --ios-bar-edge: #2d3642;
+  --ios-select: linear-gradient(#058cf5, #015fe6);
+  --ios-gloss: linear-gradient(rgba(255, 255, 255, 0.42), rgba(255, 255, 255, 0.14) 50%, rgba(255, 255, 255, 0) 50%, rgba(255, 255, 255, 0.1));
+  --ios-gloss-light: linear-gradient(rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0.35) 50%, rgba(0, 0, 0, 0.05) 50%, rgba(0, 0, 0, 0.09));
+  --ios-engrave: 0 1px 0 rgba(255, 255, 255, 0.85);
+  --ios-emboss: 0 -1px 0 rgba(0, 0, 0, 0.4);
+}
+
+/* O fundo listrado. */
+html[data-theme="ios"] .theme-app {
+  background-color: #c5ccd4;
+  background-image: repeating-linear-gradient(90deg, #c5ccd4 0 5px, #cbd2d8 5px 7px);
+}
+
+/* Papel continua papel: a folha A4 e o que imita impresso voltam ao padrão. */
+html[data-theme="ios"] .theme-light,
+html[data-theme="ios"] .theme-paper,
+html[data-theme="ios"] .print-area {
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --color-paper: #f5f6f8;
+  --color-ink: #1a2230;
+  --color-line: #dfe4ec;
+  --color-muted: #5a6575;
+  --color-pine-500: #4a6b94;
+  --color-pine-600: #36557a;
+  --color-pine-700: #2c4a6e;
+  --color-peach-100: #fcefe6;
+  --color-peach-200: #f8dccb;
+}
+
+@layer components {
+  /* Títulos sobre o listrado: cinza-azulado gravado, com a luz por baixo. */
+  html[data-theme="ios"] .theme-app :is(h1, h2):not(:where(.theme-paper, .theme-light, .print-area) *) {
+    color: #3c4659;
+    text-shadow: var(--ios-engrave);
+  }
+  html[data-theme="ios"] .theme-app .label {
+    color: #4c566c;
+    text-shadow: var(--ios-engrave);
+  }
+
+  /* Cartão = grupo de lista: branco, contorno cinza, uma linha de luz embaixo. */
+  html[data-theme="ios"] .theme-app .card {
+    border-color: #abb1b7;
+    border-radius: 10px;
+    box-shadow: 0 1px 0 rgba(255, 255, 255, 0.7);
+  }
+
+  /* Botões: cantos de 8px, brilho na metade de cima, borda escura translúcida. */
+  html[data-theme="ios"] .theme-app .btn {
+    border-radius: 8px;
+  }
+  html[data-theme="ios"] .theme-app .btn-primary {
+    border: 1px solid rgba(0, 0, 0, 0.35);
+    background-color: #2f6fdc;
+    background-image: var(--ios-gloss);
+    color: #ffffff;
+    text-shadow: var(--ios-emboss);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), 0 1px 0 rgba(255, 255, 255, 0.55);
+  }
+  html[data-theme="ios"] .theme-app .btn-primary:hover {
+    background-color: #2562cc;
+  }
+  html[data-theme="ios"] .theme-app .btn-outline {
+    border-color: #9aa1a9;
+    background-color: #ffffff;
+    background-image: var(--ios-gloss-light);
+    color: #385487;
+    text-shadow: 0 1px 0 #ffffff;
+    box-shadow: 0 1px 0 rgba(255, 255, 255, 0.55);
+  }
+  html[data-theme="ios"] .theme-app .btn-outline:hover {
+    border-color: #6f7781;
+    color: #2d4874;
+  }
+  html[data-theme="ios"] .theme-app .btn:active:not(:disabled) {
+    background-image: none;
+    box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.25);
+  }
+
+  /* Campos: fundo branco afundado. */
+  html[data-theme="ios"] .theme-app .input {
+    border-color: #a3a9b0;
+    border-radius: 6px;
+    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.18);
+  }
+  html[data-theme="ios"] .theme-app .input:focus {
+    border-color: #4a7fd0;
+  }
+
+  html[data-theme="ios"] .theme-app .table-base thead th {
+    color: #4c566c;
+  }
+  html[data-theme="ios"] .theme-app .table-base tbody tr:hover {
+    background-color: #eef3fb;
+  }
+
+  /* Menu: linhas retas; a escolhida em azul brilhante, texto branco em relevo. */
+  html[data-theme="ios"] .theme-app .nav-pill {
+    border-radius: 8px;
+  }
+  html[data-theme="ios"] .theme-app .nav-pill.active {
+    background-color: #0a7cf0;
+    background-image: var(--ios-select);
+    color: #ffffff;
+    text-shadow: 0 -1px 0 rgba(0, 0, 0, 0.25);
+  }
+  html[data-theme="ios"] .theme-app .nav-pill.active svg {
+    color: #ffffff;
+  }
+
+  /* Abas de documento e de seção: controle segmentado, a escolhida em azul afundado. */
+  html[data-theme="ios"] .theme-app :is(.doc-tab, .doc-subtab) {
+    border-color: #8d949c;
+    border-radius: 7px;
+    background-color: #ffffff;
+    background-image: var(--ios-gloss-light);
+    color: #4c566c;
+    text-shadow: 0 1px 0 #ffffff;
+  }
+  html[data-theme="ios"] .theme-app :is(.doc-tab, .doc-subtab):hover {
+    border-color: #5f6771;
+  }
+  html[data-theme="ios"] .theme-app :is(.doc-tab, .doc-subtab).active {
+    border-color: #1d4d9e;
+    background-color: #2f6fdc;
+    background-image: var(--ios-gloss);
+    color: #ffffff;
+    text-shadow: var(--ios-emboss);
+    box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.3);
+  }
+  html[data-theme="ios"] .theme-app .doc-tab.active svg {
+    color: #ffffff;
+  }
+
+  /* Barra de abas do celular: preta, rótulos cinza; a aba atual acende. */
+  html[data-theme="ios"] .theme-app .tabbar-item {
+    color: #9a9a9a;
+    text-shadow: 0 -1px 0 #000000;
+  }
+  html[data-theme="ios"] .theme-app .tabbar-icon {
+    border-radius: 5px;
+  }
+  html[data-theme="ios"] .theme-app .tabbar-item.active {
+    color: #ffffff;
+  }
+  html[data-theme="ios"] .theme-app .tabbar-item.active .tabbar-icon {
+    background-color: rgba(255, 255, 255, 0.14);
+    color: #3fb0ff;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  }
+}
+
+/* ---------- A moldura (fora de camada: vence o bg-white da marcação) ---------- */
+
+/* Menu do computador: lista branca, com a barra de vidro no topo, atrás do logotipo. */
+html[data-theme="ios"] .app-sidebar {
+  border-right-color: #8f979f;
+  background:
+    linear-gradient(var(--ios-bar-edge), var(--ios-bar-edge)) 0 4.25rem / 100% 1px no-repeat,
+    var(--ios-bar) 0 0 / 100% 4.25rem no-repeat,
+    #ffffff;
+}
+html[data-theme="ios"] .app-brand > span:last-child {
+  color: #ffffff;
+  text-shadow: var(--ios-emboss);
+}
+/* O "S" do logotipo vira um botão de vidro azul (no menu e na barra do celular). */
+html[data-theme="ios"] .app-brand > span:first-child,
+html[data-theme="ios"] .app-topbar > div > a:first-child {
+  border: 1px solid rgba(0, 0, 0, 0.35);
+  background-color: #2f6fdc;
+  background-image: var(--ios-gloss);
+  text-shadow: var(--ios-emboss);
+}
+
+/* Barra de título do celular. */
+html[data-theme="ios"] .app-topbar {
+  border-bottom-color: var(--ios-bar-edge);
+  background-color: #8195af;
+  background-image: var(--ios-bar);
+  box-shadow: inset 0 1px 0 #cdd5df;
+}
+html[data-theme="ios"] .app-topbar p {
+  color: #ffffff;
+  text-shadow: var(--ios-emboss);
+}
+html[data-theme="ios"] .app-topbar button {
+  color: #ffffff;
+  filter: drop-shadow(0 -1px 0 rgba(0, 0, 0, 0.4));
+}
+
+/* Barra de abas do celular: vidro preto. */
+html[data-theme="ios"] .app-tabbar {
+  border-top-color: #000000;
+  background-color: #141414;
+  background-image: linear-gradient(#565656 0%, #303030 50%, #252525 50%, #070707 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.15);
+}

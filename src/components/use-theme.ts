@@ -6,12 +6,13 @@ import type { Theme } from "@/lib/theme";
 
 /**
  * O tema em uso neste navegador, para quem o mostra ou troca (a escolha em
- * Minha conta, o botão do site e do portal). Começa sempre claro; escuro e
- * Marte só ligam por escolha, e ela fica no localStorage — o script do <head>
+ * Minha conta, o botão do site e do portal). Começa sempre claro; escuro,
+ * Marte e Clássico só ligam por escolha, e ela fica no localStorage — o script do <head>
  * (lib/theme.ts) a aplica antes da primeira pintura.
  *
  * As cores estão em src/app/theme-dark.css e theme-mars.css
- * (html[data-theme="dark" | "mars"]); o sabor de Marte, em mars.css.
+ * (html[data-theme="dark" | "mars"]); o sabor de Marte, em mars.css; o
+ * Clássico inteiro, em theme-ios.css (html[data-theme="ios"]).
  */
 
 /** Avisa os outros controles da página que o tema mudou. */
