@@ -4,7 +4,17 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import type { FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import type { Attachment } from "@/lib/db";
-import { ALLOWED_MIME_TYPES, MAX_ATTACHMENT_BYTES, fmtBytes, validateAttachment } from "@/lib/attachments";
+import {
+  ALLOWED_MIME_TYPES,
+  MAX_ATTACHMENT_BYTES,
+  SHRINKABLE_IMAGE,
+  SHRINK_STEPS,
+  fmtBytes,
+  shrinkSize,
+  shrunkFileName,
+  tooLargeMessage,
+  validateAttachment,
+} from "@/lib/attachments";
 import { fmtDate } from "@/lib/format";
 import { Alert } from "@/components/alert";
 import { showFlash } from "@/lib/flash-bus";
@@ -33,6 +43,42 @@ function flushPendingDeletes(): void {
   for (const commit of [...pendingDeletes.values()]) commit();
 }
 
+/**
+ * Foto acima do limite (a de celular costuma ter 5–9 MB): reduz no navegador e
+ * manda como JPEG — o texto de um exame continua legível. Tenta os passos de
+ * SHRINK_STEPS até caber; `null` se não der (navegador sem suporte, imagem
+ * que não abre ou que não cabe nem no menor passo).
+ */
+async function shrinkImage(file: File): Promise<File | null> {
+  let bitmap: ImageBitmap;
+  try {
+    bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
+  } catch {
+    return null;
+  }
+  try {
+    for (const step of SHRINK_STEPS) {
+      const { width, height } = shrinkSize(bitmap.width, bitmap.height, step.maxSide);
+      const canvas = document.createElement("canvas");
+      canvas.width = width;
+      canvas.height = height;
+      const context = canvas.getContext("2d");
+      if (!context) return null;
+      // Fundo branco: PNG com transparência viraria preto no JPEG.
+      context.fillStyle = "#ffffff";
+      context.fillRect(0, 0, width, height);
+      context.drawImage(bitmap, 0, 0, width, height);
+      const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", step.quality));
+      if (blob && blob.size <= MAX_ATTACHMENT_BYTES) {
+        return new File([blob], shrunkFileName(file.name), { type: "image/jpeg" });
+      }
+    }
+    return null;
+  } finally {
+    bitmap.close();
+  }
+}
+
 function byDateDesc(a: EncounterRef, b: EncounterRef): number {
   if (a.date !== b.date) return a.date < b.date ? 1 : -1;
   return b.id - a.id;
@@ -43,6 +89,7 @@ export function AttachmentsPanel({ patientId, encounters, attachments, canDelete
   const formRef = useRef<HTMLFormElement>(null);
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
+  const [shrinking, setShrinking] = useState(false);
   // Some da lista o que está à espera do "Desfazer" (inclusive ao voltar para esta tela no meio da espera).
   const [hidden, setHidden] = useState<ReadonlySet<number>>(() => new Set(pendingDeletes.keys()));
   const [refreshing, startRefresh] = useTransition();
@@ -56,7 +103,7 @@ export function AttachmentsPanel({ patientId, encounters, attachments, canDelete
 
   const sortedEncounters = [...encounters].sort(byDateDesc);
   const encounterDate = new Map(encounters.map((e) => [e.id, e.date]));
-  const busy = sending || refreshing;
+  const busy = sending || shrinking || refreshing;
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -68,8 +115,22 @@ export function AttachmentsPanel({ patientId, encounters, attachments, canDelete
       setError("Selecione um arquivo.");
       return;
     }
-    // Mesma regra do servidor — poupa um upload de 10 MB que voltaria com 400.
-    const localError = validateAttachment({ name: file.name, type: file.type, size: file.size });
+    const body = new FormData(form);
+    let upload: File = file;
+    // Foto grande: reduz aqui antes de validar (o servidor não aceitaria acima de 4 MB).
+    if (file.size > MAX_ATTACHMENT_BYTES && SHRINKABLE_IMAGE.has(file.type)) {
+      setError(null);
+      setShrinking(true);
+      const shrunk = await shrinkImage(file).finally(() => setShrinking(false));
+      if (!shrunk) {
+        setError(`${tooLargeMessage(file.size, file.type)} Não foi possível reduzir a foto neste navegador.`);
+        return;
+      }
+      upload = shrunk;
+      body.set("file", shrunk);
+    }
+    // Mesma regra do servidor — poupa um upload que voltaria com 400.
+    const localError = validateAttachment({ name: upload.name, type: upload.type, size: upload.size });
     if (localError) {
       setError(localError);
       return;
@@ -78,10 +139,14 @@ export function AttachmentsPanel({ patientId, encounters, attachments, canDelete
     setError(null);
     setSending(true);
     try {
-      const response = await fetch("/api/anexos", { method: "POST", body: new FormData(form) });
+      const response = await fetch("/api/anexos", { method: "POST", body });
       if (!response.ok) {
+        // 413 vem da Vercel, antes do app: sem JSON, então a mensagem é montada aqui.
         const payload = (await response.json().catch(() => null)) as { error?: string } | null;
-        setError(payload?.error ?? `Falha ao enviar (${response.status}).`);
+        setError(
+          payload?.error ??
+            (response.status === 413 ? tooLargeMessage(upload.size, upload.type) : `Falha ao enviar (${response.status}).`),
+        );
         return;
       }
       form.reset();
@@ -217,7 +282,7 @@ export function AttachmentsPanel({ patientId, encounters, attachments, canDelete
             disabled={busy}
           />
           <p id="anexo-file-hint" className="mt-1 text-xs text-pine-900/50">
-            PDF, JPEG, PNG ou WebP · até {fmtBytes(MAX_ATTACHMENT_BYTES)}
+            PDF, JPEG, PNG ou WebP · até {fmtBytes(MAX_ATTACHMENT_BYTES)} (fotos maiores são reduzidas ao enviar)
           </p>
         </div>
         <div>
@@ -235,7 +300,7 @@ export function AttachmentsPanel({ patientId, encounters, attachments, canDelete
         </div>
         {error ? <Alert>{error}</Alert> : null}
         <button type="submit" className="btn btn-primary w-full" disabled={busy}>
-          {sending ? "Enviando…" : "Enviar"}
+          {shrinking ? "Reduzindo a foto…" : sending ? "Enviando…" : "Enviar"}
         </button>
       </form>
     </div>

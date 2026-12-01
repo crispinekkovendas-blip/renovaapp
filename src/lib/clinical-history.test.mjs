@@ -4,6 +4,7 @@ import {
   bmi,
   cleanLines,
   conditionsOf,
+  foldVitalsIntoText,
   formatVitals,
   hasLine,
   parseHistory,
@@ -60,4 +61,23 @@ test("IMC, texto da ficha e alertas", () => {
   assert.deepEqual(vitalAlerts(v), ["PA elevada", "Taquicardia", "Febre", "Saturação baixa", "Obesidade (IMC ≥ 30)"]);
   assert.deepEqual(vitalAlerts({ pa: "120/80", fc: 72, temp: 36.5, spo2: 98 }), []);
   assert.equal(bmi({ peso: 70 }), null);
+});
+
+test("sem as colunas novas, sinais vitais e CID viram texto no exame e no diagnóstico (nada se perde)", () => {
+  const folded = foldVitalsIntoText("Crepitações em base direita.", "Pneumonia", { pa: "180/110", spo2: 88 }, "J18.9");
+  assert.equal(folded.exam, "Sinais vitais: PA 180/110 mmHg · SpO₂ 88 %\nCrepitações em base direita.");
+  assert.equal(folded.diagnosis, "Pneumonia (CID J18.9)");
+  assert.equal(folded.folded, true);
+
+  // Campos vazios: o texto novo fica sozinho.
+  const alone = foldVitalsIntoText(null, null, { fc: 72 }, "R51");
+  assert.equal(alone.exam, "Sinais vitais: FC 72 bpm");
+  assert.equal(alone.diagnosis, "CID R51");
+
+  // Sem sinais nem CID: nada muda, e não há aviso a dar.
+  assert.deepEqual(foldVitalsIntoText("Exame normal.", "Cefaleia", {}, null), {
+    exam: "Exame normal.",
+    diagnosis: "Cefaleia",
+    folded: false,
+  });
 });

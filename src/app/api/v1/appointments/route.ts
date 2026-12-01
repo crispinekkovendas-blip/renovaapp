@@ -1,6 +1,7 @@
 import { sql } from "@/lib/db";
 import type { Appointment } from "@/lib/db";
 import { requireApiKey, unauthorized } from "@/lib/api-auth";
+import { bookSlot } from "@/lib/agenda-slot";
 import { todayISO } from "@/lib/format";
 import { DATE_RE, TIME_RE, endTimeFor } from "./times";
 
@@ -53,18 +54,17 @@ export async function POST(request: Request) {
 
     const endTime = endTimeFor(startTime, duration);
 
-    const [conflict] = await sql`
-      SELECT id FROM appointments
-      WHERE professional_id = ${professionalId} AND date = ${date} AND status NOT IN ('cancelado','faltou')
-      AND start_time < ${endTime} AND end_time > ${startTime}`;
-    if (conflict) {
+    // Conferir e gravar com o dia do profissional trancado (agenda-slot.ts).
+    const appointment = await bookSlot({ professionalId, date, startTime, endTime }, async (tx) => {
+      const [row] = await tx<Appointment[]>`
+        INSERT INTO appointments (patient_id, professional_id, date, start_time, end_time, procedure, source)
+        VALUES (${patientId}, ${professionalId}, ${date}, ${startTime}, ${endTime}, ${procedure}, 'api')
+        RETURNING *`;
+      return row;
+    });
+    if (!appointment) {
       return Response.json({ error: "conflito de horário para este profissional" }, { status: 409 });
     }
-
-    const [appointment] = await sql<Appointment>`
-      INSERT INTO appointments (patient_id, professional_id, date, start_time, end_time, procedure, source)
-      VALUES (${patientId}, ${professionalId}, ${date}, ${startTime}, ${endTime}, ${procedure}, 'api')
-      RETURNING *`;
     return Response.json({ data: appointment }, { status: 201 });
   } catch (error) {
     console.error(error);

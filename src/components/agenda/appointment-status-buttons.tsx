@@ -9,34 +9,13 @@ import { StatusBadge } from "@/components/ui";
 import { visitHref } from "@/lib/visit";
 import { Alert } from "@/components/alert";
 import type { AppointmentStatus } from "@/lib/db";
+// Os passos (para a frente e para trás) são os mesmos que o servidor aceita.
+import { PREVIOUS_STATUS, STATUS_ACTIONS } from "@/lib/appointment-flow";
 
-const QUICK_ACTIONS: Partial<Record<AppointmentStatus, { status: AppointmentStatus; label: string }[]>> = {
-  agendado: [
-    { status: "confirmado", label: "Confirmar" },
-    { status: "faltou", label: "Faltou" },
-    { status: "cancelado", label: "Cancelar" },
-  ],
-  confirmado: [
-    { status: "em_atendimento", label: "Iniciar" },
-    { status: "faltou", label: "Faltou" },
-    { status: "cancelado", label: "Cancelar" },
-  ],
-  em_atendimento: [{ status: "concluido", label: "Concluir" }],
-};
-
-/** Espelha PREVIOUS_STATUS no servidor — só para o feedback otimista. */
 // No desktop os botões são miúdos (cabem na célula da grade); no toque viram
 // pílulas de 44px de altura, o alvo mínimo para o dedo.
 const SMALL_BTN =
   "inline-flex items-center justify-center rounded-md px-1.5 py-0.5 text-[11px] font-bold transition-colors pointer-coarse:min-h-11 pointer-coarse:min-w-11 pointer-coarse:rounded-full pointer-coarse:px-3.5 pointer-coarse:text-xs";
-
-const PREVIOUS_STATUS: Partial<Record<AppointmentStatus, AppointmentStatus>> = {
-  confirmado: "agendado",
-  em_atendimento: "confirmado",
-  concluido: "em_atendimento",
-  faltou: "agendado",
-  cancelado: "agendado",
-};
 
 export function AppointmentStatusButtons({
   appointmentId,
@@ -62,10 +41,13 @@ export function AppointmentStatusButtons({
       setOptimisticStatus(next);
       const formData = new FormData();
       formData.set("id", String(appointmentId));
+      // De onde o botão parte: se outra tela já mudou a consulta, o servidor recusa em vez de sobrescrever.
+      formData.set("from", optimisticStatus);
       formData.set("status", next);
       formData.set("back", backUrl);
       try {
-        await setAppointmentStatusAction(formData);
+        const message = await setAppointmentStatusAction(formData);
+        if (message) setError(message);
       } catch (err) {
         unstable_rethrow(err);
         setError("Não foi possível atualizar. Tente novamente.");
@@ -93,7 +75,7 @@ export function AppointmentStatusButtons({
     });
   }
 
-  const actions = QUICK_ACTIONS[optimisticStatus];
+  const actions = STATUS_ACTIONS[optimisticStatus];
   const previousStatus = PREVIOUS_STATUS[optimisticStatus];
 
   return (

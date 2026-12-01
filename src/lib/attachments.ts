@@ -9,7 +9,52 @@ export type AllowedMime = (typeof ALLOWED_MIME_TYPES)[number];
 
 export const ALLOWED_MIME: ReadonlySet<string> = new Set<string>(ALLOWED_MIME_TYPES);
 
-export const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
+/**
+ * 4 MB: a Vercel recusa (413) qualquer corpo acima de 4,5 MB antes de o
+ * pedido chegar ao app, e o envio em multipart soma alguns KB ao arquivo. Até
+ * 30/11/2026 o limite dizia 10 MB, e tudo entre 4,5 e 10 MB voltava como
+ * "Falha ao enviar (413)". Fotos maiores são reduzidas no navegador antes do
+ * envio (attachments-panel.tsx, com `shrinkSize`); PDF acima disto é recusado
+ * com a explicação.
+ */
+export const MAX_ATTACHMENT_BYTES = 4 * 1024 * 1024;
+
+/** Tipos de imagem que o navegador sabe reduzir antes do envio. */
+export const SHRINKABLE_IMAGE: ReadonlySet<string> = new Set(["image/jpeg", "image/png", "image/webp"]);
+
+/**
+ * As tentativas de redução de uma foto grande, em ordem: lado maior em pixels
+ * e qualidade do JPEG. Uma foto de celular de 12 MP (~5–9 MB) cabe já na
+ * primeira com folga, e o texto de um exame continua legível.
+ */
+export const SHRINK_STEPS: ReadonlyArray<{ maxSide: number; quality: number }> = [
+  { maxSide: 2560, quality: 0.85 },
+  { maxSide: 2048, quality: 0.8 },
+  { maxSide: 1600, quality: 0.75 },
+];
+
+/** Largura e altura dentro de `maxSide` no lado maior, mantendo a proporção; nunca aumenta. */
+export function shrinkSize(width: number, height: number, maxSide: number): { width: number; height: number } {
+  const longest = Math.max(width, height);
+  if (!(longest > maxSide)) return { width, height };
+  const scale = maxSide / longest;
+  return { width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) };
+}
+
+/** "exame.png" → "exame.jpg": a foto reduzida vai como JPEG. */
+export function shrunkFileName(name: string): string {
+  const dot = name.lastIndexOf(".");
+  const stem = dot > 0 ? name.slice(0, dot) : name;
+  return `${stem || "foto"}.jpg`;
+}
+
+/** A mensagem de arquivo grande demais, com o que fazer — PDF não dá para reduzir aqui. */
+export function tooLargeMessage(size: number, type: string): string {
+  const base = `Arquivo muito grande (${fmtBytes(size)}). O limite é ${fmtBytes(MAX_ATTACHMENT_BYTES)}.`;
+  return type === "application/pdf"
+    ? `${base} Salve o PDF em qualidade menor ou divida em partes e envie cada uma.`
+    : base;
+}
 
 const MAX_FILE_NAME = 120;
 /** Extensões maiores que isto ("arquivo.qualquercoisa") não são extensão de verdade. */
@@ -28,9 +73,7 @@ export function validateAttachment({ name, type, size }: AttachmentCandidate): s
     return "Tipo de arquivo não permitido. Envie PDF, JPEG, PNG ou WebP.";
   }
   if (!Number.isFinite(size) || size <= 0) return "O arquivo está vazio.";
-  if (size > MAX_ATTACHMENT_BYTES) {
-    return `Arquivo muito grande (${fmtBytes(size)}). O limite é ${fmtBytes(MAX_ATTACHMENT_BYTES)}.`;
-  }
+  if (size > MAX_ATTACHMENT_BYTES) return tooLargeMessage(size, type);
   return null;
 }
 

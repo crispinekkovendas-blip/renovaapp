@@ -6,7 +6,9 @@ import { headers } from "next/headers";
 import bcrypt from "bcryptjs";
 import { DUMMY_PASSWORD_HASH, lockMinutes, loginFailed, loginLockedFor, loginSucceeded } from "./login-throttle.ts";
 import { issuerProfessionalId } from "./document-permissions.ts";
-import { isAppointmentStatus, isRole, sql } from "./db";
+import { isAppointmentStatus, isRole, sql, transaction } from "./db";
+import { bookSlot, isValidSlot } from "./agenda-slot";
+import { STALE_STATUS_MESSAGE, canMoveStatus } from "./appointment-flow.ts";
 import type { User } from "./db";
 import { createSession, destroySession, requireRole, requireSession } from "./auth";
 import type { Session } from "./auth";
@@ -19,7 +21,7 @@ import { withFlash } from "./flash.ts";
 import { chargeConcluded } from "./appointment-charge";
 import { readPatientForm, socialNameFrom } from "./patient-form.ts";
 import { firstWithColumns, isMissingColumn } from "./pg-errors.ts";
-import { HISTORY_SECTIONS, VITALS, readVitals, serializeHistory, serializeVitals } from "./clinical-history.ts";
+import { HISTORY_SECTIONS, VITALS, foldVitalsIntoText, readVitals, serializeHistory, serializeVitals } from "./clinical-history.ts";
 import type { ClinicalHistory, VitalKey } from "./clinical-history.ts";
 
 /*
@@ -249,42 +251,60 @@ export async function createAppointmentAction(formData: FormData): Promise<void>
   }
 
   const endTime = addMinutesHHMM(startTime, duration);
-
-  const [conflict] = await sql`
-    SELECT id FROM appointments
-    WHERE professional_id = ${professionalId} AND date = ${date} AND status NOT IN ('cancelado','faltou')
-    AND start_time < ${endTime} AND end_time > ${startTime}`;
-  if (conflict) {
-    redirect(retry("conflito"));
+  const slot = { professionalId, date, startTime, endTime };
+  if (!Number.isFinite(duration) || duration <= 0 || !isValidSlot(slot)) {
+    redirect(retry("campos"));
   }
 
-  await sql`
-    INSERT INTO appointments (patient_id, professional_id, date, start_time, end_time, procedure, price_cents, notes)
-    VALUES (${patientId}, ${professionalId}, ${date}, ${startTime}, ${endTime},
-      ${str(formData, "procedure") || "Consulta"}, ${parseMoneyBR(str(formData, "price"))}, ${optional(formData, "notes")})`;
-
-  // A entrada sai da lista de espera só agora, depois de o agendamento existir
-  // de fato — era exatamente o elo que faltava.
-  if (waitlistId) {
-    await sql`UPDATE waitlist SET status = 'agendado' WHERE id = ${waitlistId} AND status = 'aguardando'`;
+  // Conferir e gravar numa transação, com o dia do profissional trancado: dois
+  // agendamentos no mesmo horário ao mesmo tempo não entram os dois (agenda-slot.ts).
+  const booked = await bookSlot(slot, async (tx) => {
+    const [row] = await tx<{ id: number }[]>`
+      INSERT INTO appointments (patient_id, professional_id, date, start_time, end_time, procedure, price_cents, notes)
+      VALUES (${patientId}, ${professionalId}, ${date}, ${startTime}, ${endTime},
+        ${str(formData, "procedure") || "Consulta"}, ${parseMoneyBR(str(formData, "price"))}, ${optional(formData, "notes")})
+      RETURNING id`;
+    // A entrada sai da lista de espera só agora, depois de o agendamento existir
+    // de fato — era exatamente o elo que faltava.
+    if (waitlistId) {
+      await tx`UPDATE waitlist SET status = 'agendado' WHERE id = ${waitlistId} AND status = 'aguardando'`;
+    }
+    return row.id;
+  });
+  if (booked === null) {
+    redirect(retry("conflito"));
   }
 
   revalidatePath("/", "layout");
   redirect(back ? withFlash(back, "agendado") : `/agenda?date=${date}&ok=agendado`);
 }
 
-export async function setAppointmentStatusAction(formData: FormData): Promise<void> {
+/**
+ * Os botões de status da agenda. O botão manda de onde parte (`from`) e para
+ * onde vai (`status`): só passa um dos passos da agenda (appointment-flow.ts),
+ * e só grava se a consulta ainda estiver em `from` — senão devolve a mensagem
+ * em vez de sobrescrever o que outra tela fez. Concluir e lançar a cobrança
+ * vão na mesma transação.
+ */
+export async function setAppointmentStatusAction(formData: FormData): Promise<string | null> {
   await requireSession();
   const id = Number(str(formData, "id"));
+  const from = str(formData, "from");
   const status = str(formData, "status");
   const back = safeBack(formData, "/agenda");
-  if (!id || !isAppointmentStatus(status)) redirect(back);
+  if (!id || !isAppointmentStatus(status) || !canMoveStatus(from, status)) {
+    return "Esse passo não existe na agenda. Atualize a página e tente de novo.";
+  }
 
-  await sql`UPDATE appointments SET status = ${status} WHERE id = ${id}`;
-
-  if (status === "concluido") await chargeConcluded(id);
+  const moved = await transaction(async (tx) => {
+    const rows = await tx`UPDATE appointments SET status = ${status} WHERE id = ${id} AND status = ${from} RETURNING id`;
+    if (rows.length === 0) return false;
+    if (status === "concluido") await chargeConcluded(tx, id);
+    return true;
+  });
 
   revalidatePath("/", "layout");
+  if (!moved) return STALE_STATUS_MESSAGE;
   redirect(back);
 }
 
@@ -318,6 +338,9 @@ export async function createEncounterAction(formData: FormData): Promise<void> {
   );
   const vitalsJson = serializeVitals(vitals);
   const cid = optional(formData, "cid")?.toUpperCase().slice(0, 12) ?? null;
+  // Sem as colunas novas, sinais vitais e CID vão como texto no exame e no diagnóstico.
+  const asText = foldVitalsIntoText(exam, diagnosis, vitals, cid);
+  let foldedIntoText = false;
 
   await firstWithColumns([
     () => sql`
@@ -325,21 +348,28 @@ export async function createEncounterAction(formData: FormData): Promise<void> {
         return_days, return_due, vitals, cid)
       VALUES (${patientId}, ${professionalId}, ${date}, ${complaint}, ${anamnesis}, ${exam}, ${diagnosis}, ${plan},
         ${prescription}, ${returnDays}, ${returnDue}, ${vitalsJson}, ${cid})`,
-    // Sem a 2026-10-19: sem sinais vitais nem CID.
-    () => sql`
-      INSERT INTO encounters (patient_id, professional_id, date, complaint, anamnesis, exam, diagnosis, plan, prescription,
-        return_days, return_due)
-      VALUES (${patientId}, ${professionalId}, ${date}, ${complaint}, ${anamnesis}, ${exam}, ${diagnosis}, ${plan},
-        ${prescription}, ${returnDays}, ${returnDue})`,
+    // Sem a 2026-10-19: sinais vitais e CID como texto.
+    () => {
+      foldedIntoText = asText.folded;
+      return sql`
+        INSERT INTO encounters (patient_id, professional_id, date, complaint, anamnesis, exam, diagnosis, plan, prescription,
+          return_days, return_due)
+        VALUES (${patientId}, ${professionalId}, ${date}, ${complaint}, ${anamnesis}, ${asText.exam}, ${asText.diagnosis},
+          ${plan}, ${prescription}, ${returnDays}, ${returnDue})`;
+    },
     // Sem a 2026-09-09 também: sem retorno.
-    () => sql`
-      INSERT INTO encounters (patient_id, professional_id, date, complaint, anamnesis, exam, diagnosis, plan, prescription)
-      VALUES (${patientId}, ${professionalId}, ${date}, ${complaint}, ${anamnesis}, ${exam}, ${diagnosis}, ${plan},
-        ${prescription})`,
+    () => {
+      foldedIntoText = asText.folded;
+      return sql`
+        INSERT INTO encounters (patient_id, professional_id, date, complaint, anamnesis, exam, diagnosis, plan, prescription)
+        VALUES (${patientId}, ${professionalId}, ${date}, ${complaint}, ${anamnesis}, ${asText.exam}, ${asText.diagnosis},
+          ${plan}, ${prescription})`;
+    },
   ]);
   revalidatePath("/", "layout");
-  // O aviso de sinal vital descartado já diz que o atendimento foi salvo — um só.
-  redirect(`/pacientes/${patientId}?aba=atendimentos${rejected.length ? "&erro=vitais" : "&ok=atendimento"}`);
+  // Um aviso só: o de sinal vital descartado, ou o de sinais/CID guardados como texto — os dois já dizem que salvou.
+  const flash = rejected.length ? "&erro=vitais" : foldedIntoText ? "&erro=migracao_vitais" : "&ok=atendimento";
+  redirect(`/pacientes/${patientId}?aba=atendimentos${flash}`);
 }
 
 /**

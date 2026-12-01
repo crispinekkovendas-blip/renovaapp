@@ -99,7 +99,7 @@ export default async function PatientPage({
     sql<ChartPayment>`
       SELECT id, description, amount_cents, status, due_date FROM payments
       WHERE patient_id = ${patientId} ORDER BY due_date DESC LIMIT 8`,
-    // Nunca selecionar `data` aqui: o bytea de cada anexo pode ter 10 MB.
+    // Nunca selecionar `data` aqui: o bytea de cada anexo pode ter vários MB.
     // Tolerante à tabela ainda não existir (migração 2026-09-06-attachments):
     // o prontuário inteiro não pode cair por causa da seção de anexos.
     sql<Attachment>`

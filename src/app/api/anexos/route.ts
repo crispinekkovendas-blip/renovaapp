@@ -4,7 +4,8 @@ import { parsePositiveId, safeFileName, validateAttachment } from "@/lib/attachm
 
 /**
  * Upload de anexo do prontuário. Route Handler (e não Server Action) porque o
- * corpo de uma action é limitado a 1 MB; aqui aceitamos até 10 MB.
+ * corpo de uma action é limitado a 1 MB; aqui aceitamos até 4 MB, o que cabe
+ * no limite de 4,5 MB da Vercel (ver MAX_ATTACHMENT_BYTES).
  */
 export async function POST(request: Request) {
   if (!(await getSession())) {

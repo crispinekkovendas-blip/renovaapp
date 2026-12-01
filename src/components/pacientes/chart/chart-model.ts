@@ -138,6 +138,10 @@ export const CHART_FLASH = {
       tone: "aviso",
       text: "Atendimento salvo. Algum sinal vital estava fora do possível (erro de digitação?) e ficou de fora — confira e registre de novo se precisar.",
     },
+    migracao_vitais: {
+      tone: "aviso",
+      text: "Atendimento salvo. Os sinais vitais foram para a primeira linha do exame físico e o CID para o fim da hipótese diagnóstica, como texto: o banco ainda não tem os campos próprios (migração 2026-10-19-prontuario-completo).",
+    },
     nada: { tone: "aviso", text: "Essa pré-consulta não trouxe alergias nem medicamentos para copiar." },
     permissao: {
       tone: "aviso",

@@ -11,6 +11,7 @@ import { parseMoneyBR, todayISO } from "./format";
 import { optional, str } from "./form-fields.ts";
 import { firstWithColumns, isMigrationPending } from "./pg-errors.ts";
 import { parseReturnDays, returnDueFor } from "./recall.ts";
+import { foldVitalsIntoText } from "./clinical-history.ts";
 import { formatPhone, isoDate } from "./whatsapp/br.ts";
 import { WA_CONFIG_KEY, normalizeWaConfig } from "./whatsapp/config.ts";
 import { botMode, createChargeFor, loadContext, markPaid, send, simulateInbound } from "./whatsapp/engine.ts";
@@ -303,11 +304,13 @@ export async function saveWhatsappEncounterAction(formData: FormData): Promise<v
       VALUES (${patientId}, ${professionalId}, ${date}, ${fields.complaint}, ${fields.anamnesis}, ${fields.exam},
         ${fields.diagnosis}, ${fields.plan}, ${fields.prescription}, ${returnDays}, ${returnDue}, ${cid})
       RETURNING id`,
+    // Sem a 2026-10-19 (coluna cid): o CID vai no fim da hipótese diagnóstica, como texto.
     () => sql<{ id: number }>`
       INSERT INTO encounters (patient_id, professional_id, date, complaint, anamnesis, exam, diagnosis, plan, prescription,
         return_days, return_due)
       VALUES (${patientId}, ${professionalId}, ${date}, ${fields.complaint}, ${fields.anamnesis}, ${fields.exam},
-        ${fields.diagnosis}, ${fields.plan}, ${fields.prescription}, ${returnDays}, ${returnDue})
+        ${foldVitalsIntoText(null, fields.diagnosis, {}, cid).diagnosis}, ${fields.plan}, ${fields.prescription},
+        ${returnDays}, ${returnDue})
       RETURNING id`,
   ]);
 

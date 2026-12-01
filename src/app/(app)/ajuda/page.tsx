@@ -48,6 +48,18 @@ const STEPS: readonly Step[] = [
 
 const NEWS: readonly { date: string; items: readonly string[] }[] = [
   {
+    date: "1º de dezembro de 2026",
+    items: [
+      "Sem agendamento duplo: dois agendamentos para o mesmo profissional e horário feitos ao mesmo tempo (a recepção na agenda e um paciente pelo site, por exemplo) não entram mais os dois — o segundo recebe “horário ocupado”. Vale para a agenda, o agendamento online e a API.",
+      "“← Voltar” numa consulta cancelada ou com falta só a devolve à agenda se o horário ainda estiver livre. Se outro paciente já foi marcado nele, aparece o aviso para marcar um novo horário.",
+      "Botões de status da agenda conferem o que está gravado antes de mudar: numa agenda aberta há horas, “Faltou” ou “Cancelar” numa consulta que o médico já concluiu e cobrou não passam mais por cima. Aparece “Esta consulta mudou em outra tela” e a agenda se atualiza.",
+      "Concluir uma consulta e lançar a cobrança acontecem juntos: ou as duas coisas ficam gravadas, ou nenhuma. Concluir na ficha e na agenda ao mesmo tempo não lança mais duas cobranças. Ao reabrir (“← Voltar” ou “Desfazer”), a cobrança pendente sai junto com o status.",
+      "Agendamento online: a consulta só entra na ficha de um paciente já cadastrado quando o nome digitado também é o dele (“Maria Silva” encontra “Maria da Silva Souza”). Quem marca para o filho, a mãe ou outra pessoa com o mesmo celular ganha uma ficha nova, com uma observação para a recepção conferir — antes a consulta caía na ficha do dono do telefone e o nome digitado se perdia.",
+      "Prontuário: enquanto o banco não recebe a atualização dos sinais vitais e do CID (migração 2026-10-19), o que for digitado nesses campos é guardado como texto — os sinais vitais na primeira linha do exame físico, o CID no fim da hipótese diagnóstica — e um aviso explica. Antes eles sumiam sem aviso.",
+      "Anexos: o limite real é 4 MB. Fotos maiores (as de celular costumam ter 5 a 9 MB) são reduzidas na hora do envio, com o texto do exame legível; antes, tudo acima de 4,5 MB voltava com “Falha ao enviar (413)”. PDF acima de 4 MB recebe a explicação de como diminuir.",
+    ],
+  },
+  {
     date: "30 de novembro de 2026",
     items: [
       "Tema Clássico: o visual de vidro e relevo dos primeiros iPhones — fundo listrado, barra de título azul-acinzentada brilhante, a seção escolhida do menu em azul, botões com brilho e, no celular, a barra de abas preta. Escolha em Minha conta (clique no seu nome, no pé do menu; no celular, em Mais), ao lado de claro, escuro e Marte. Vale só para o aparelho em que foi escolhido; as folhas dos documentos e os PDFs continuam iguais.",

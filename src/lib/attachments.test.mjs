@@ -8,6 +8,9 @@ import {
   parsePositiveId,
   fmtBytes,
   safeFileName,
+  shrinkSize,
+  shrunkFileName,
+  tooLargeMessage,
   validateAttachment,
 } from "./attachments.ts";
 
@@ -19,11 +22,31 @@ test("rejects a MIME type outside the allow-list", () => {
   assert.match(error, /não permitido/);
 });
 
-test("rejects a file over the 10 MB cap and says so in pt-BR", () => {
+test("rejects a file over the 4 MB cap and says so in pt-BR", () => {
   const error = validateAttachment({ name: "exame.pdf", type: "application/pdf", size: MAX_ATTACHMENT_BYTES + 1 });
   assert.equal(typeof error, "string");
   assert.match(error, /muito grande/);
-  assert.match(error, /10 MB/);
+  assert.match(error, /4 MB/);
+  // PDF não se reduz no navegador: a mensagem diz o que fazer.
+  assert.match(error, /qualidade menor ou divida/);
+});
+
+test("the cap fits under Vercel's 4.5 MB request body limit, with room for the multipart envelope", () => {
+  assert.ok(MAX_ATTACHMENT_BYTES + 64 * 1024 < 4.5 * 1024 * 1024);
+});
+
+test("shrinkSize keeps the proportion inside the longest side and never enlarges", () => {
+  assert.deepEqual(shrinkSize(4032, 3024, 2560), { width: 2560, height: 1920 });
+  assert.deepEqual(shrinkSize(3024, 4032, 2048), { width: 1536, height: 2048 });
+  assert.deepEqual(shrinkSize(1200, 900, 2560), { width: 1200, height: 900 });
+  assert.deepEqual(shrinkSize(10000, 1, 1600), { width: 1600, height: 1 });
+});
+
+test("a shrunk photo goes as .jpg and the image message has no PDF advice", () => {
+  assert.equal(shrunkFileName("exame.png"), "exame.jpg");
+  assert.equal(shrunkFileName("IMG_2031.HEIC.jpeg"), "IMG_2031.HEIC.jpg");
+  assert.equal(shrunkFileName("sem-extensao"), "sem-extensao.jpg");
+  assert.doesNotMatch(tooLargeMessage(9 * 1024 * 1024, "image/jpeg"), /PDF/);
 });
 
 test("rejects an empty file and a missing name", () => {
@@ -78,7 +101,7 @@ test("formats bytes, kilobytes and megabytes with a decimal comma", () => {
   assert.equal(fmtBytes(512), "512 B");
   assert.equal(fmtBytes(1536), "1,5 KB");
   assert.equal(fmtBytes(1258291), "1,2 MB");
-  assert.equal(fmtBytes(MAX_ATTACHMENT_BYTES), "10 MB");
+  assert.equal(fmtBytes(MAX_ATTACHMENT_BYTES), "4 MB");
 });
 
 test("treats garbage as zero bytes", () => {

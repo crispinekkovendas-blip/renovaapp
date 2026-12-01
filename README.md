@@ -27,8 +27,10 @@ O código é público; o conteúdo clínico não. Os guias licenciados (Plantão
 ```bash
 npm run content:pull     # baixa do banco (roda sozinho antes de todo build)
 npm run content:push     # envia o que mudou (depois de editar o guia; guia:embed já envia)
-npm run content:status   # compara disco e banco
+npm run content:status   # compara disco e banco (igual, NÃO ENVIADO, banco + novo, CONFLITO)
 ```
+
+Nenhum lado apaga edição do outro: `.content-sync.json` (fora do git) guarda a última versão em comum de cada arquivo. O pull mantém no disco uma edição ainda não enviada (e avisa); o push recusa quando o banco tem versão mais nova que o disco. Em conflito, nada muda até você escolher: `npm run content:pull -- --force` (o banco vence) ou `npm run content:push -- --force` (o disco vence). A versão sobrescrita fica em `.content-backup/<data-hora>/`.
 
 O banco vem de `CONTENT_DATABASE_URL` ou `DATABASE_URL`. Sem acesso a ele, o projeto não compila.
 
@@ -71,8 +73,8 @@ O banco vem de `CONTENT_DATABASE_URL` ou `DATABASE_URL`. Sem acesso a ele, o pro
 A produção é promovida à mão (branch de produção `producao`, nunca recebe push):
 
 ```bash
-npm test && npm run build          # verificação local
-npm run content:push               # se mexeu em conteúdo privado (guia, vetores)
+npm run content:push               # PRIMEIRO, se mexeu em conteúdo privado (guia, doses, vetores)
+npm test && npm run build          # verificação local (o build baixa o conteúdo do banco)
 npx vercel deploy --yes            # preview
 npx vercel promote <url> --yes     # produção
 gh workflow run android.yml -f publish=true --ref memed-fase-0   # APK novo (o CI faz commit em android-releases/; promover de novo)

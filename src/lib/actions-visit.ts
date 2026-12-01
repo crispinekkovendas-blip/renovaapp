@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { sql } from "./db";
+import { sql, transaction } from "./db";
 import { requireSession } from "./auth";
 import { str } from "./form-fields.ts";
 import { todayISO } from "./format";
@@ -50,12 +50,17 @@ export async function finishVisitAction(formData: FormData): Promise<void> {
   if (session.role === "recepcao") redirect("/dashboard?erro=sem_permissao");
   const id = Number(str(formData, "id"));
 
-  const closed = id
-    ? await sql`UPDATE appointments SET status = 'concluido' WHERE id = ${id} AND status = 'em_atendimento' RETURNING id`
-    : [];
-  if (closed.length === 0) redirect("/dashboard?erro=consulta_fechada");
+  // Fechar e cobrar numa transação só: ou as duas coisas ficam, ou nenhuma
+  // (até 30/11/2026 uma queda no meio deixava a consulta concluída sem cobrança).
+  const charged = id
+    ? await transaction(async (tx) => {
+        const closed = await tx`
+          UPDATE appointments SET status = 'concluido' WHERE id = ${id} AND status = 'em_atendimento' RETURNING id`;
+        return closed.length === 0 ? null : chargeConcluded(tx, id);
+      })
+    : null;
+  if (charged === null) redirect("/dashboard?erro=consulta_fechada");
 
-  const charged = await chargeConcluded(id);
   revalidatePath("/", "layout");
   redirect(withFlash("/dashboard", "concluido", { undo: { kind: "consulta", id }, valor: charged }));
 }

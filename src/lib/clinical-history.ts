@@ -220,6 +220,28 @@ export function formatVitals(vitals: Vitals): string {
 }
 
 /**
+ * Sem as colunas `vitals` e `cid` (migração 2026-10-19-prontuario-completo
+ * ainda não rodou), o que foi digitado nesses campos vai como texto, para não
+ * se perder: os sinais vitais na primeira linha do exame físico, o CID no fim
+ * da hipótese diagnóstica. Até 30/11/2026 eles sumiam sem aviso.
+ * `folded` diz se havia algo a guardar assim.
+ */
+export function foldVitalsIntoText(
+  exam: string | null,
+  diagnosis: string | null,
+  vitals: Vitals,
+  cid: string | null,
+): { exam: string | null; diagnosis: string | null; folded: boolean } {
+  const vitalsText = formatVitals(vitals);
+  const code = cid?.trim() || "";
+  return {
+    exam: vitalsText ? (exam ? `Sinais vitais: ${vitalsText}\n${exam}` : `Sinais vitais: ${vitalsText}`) : exam,
+    diagnosis: code ? (diagnosis ? `${diagnosis} (CID ${code})` : `CID ${code}`) : diagnosis,
+    folded: Boolean(vitalsText || code),
+  };
+}
+
+/**
  * O que merece atenção nos sinais vitais — alerta para o médico olhar, não
  * diagnóstico (limiares de triagem de adulto).
  */

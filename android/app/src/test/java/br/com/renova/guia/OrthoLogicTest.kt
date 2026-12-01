@@ -115,7 +115,8 @@ class OrthoLogicTest {
         assertTrue(note.contains("· Naproxeno 500 mg — "))
         assertFalse(note.contains("· Paracetamol"))
         assertTrue(note.contains("Atestado: 7 dias · Retorno: "))
-        assertTrue(note.endsWith("Roteiro: Guia de ortopedia Shinmed, revisão 3."))
+        // A revisão vem do pacote: a nota cita a que está em uso (4ª desde 29/11/2026).
+        assertTrue(note.endsWith("Roteiro: Guia de ortopedia Shinmed, revisão ${ortho.tab.revision.current}."))
 
         val empty = OrthoConsult.buildSoapNote(ortho, ortho.region("lombar")!!, ortho.topic("lombalgia-aguda")!!, ConsultAnswers(region = "lombar", trauma = false, topic = "lombalgia-aguda"))
         assertTrue(empty.contains("nenhuma pergunta marcada"))

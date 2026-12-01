@@ -8,6 +8,8 @@ import type { Schedule } from "./db";
 import { getSession } from "./auth";
 import { todayISO } from "./format";
 import { addMinutes } from "./booking-slots";
+import { bookSlot } from "./agenda-slot";
+import { SHARED_PHONE_NOTE, pickBooker } from "./patient-match.ts";
 
 function str(formData: FormData, key: string): string {
   return String(formData.get(key) ?? "").trim();
@@ -151,35 +153,38 @@ export async function createPublicBookingAction(formData: FormData): Promise<voi
   }
 
   const endTime = addMinutes(time, window.slot_minutes);
+  const digits = phone.replace(/\D/g, "");
 
-  const [conflict] = await sql`
-    SELECT id FROM appointments
-    WHERE professional_id = ${professionalId} AND date = ${date}
-      AND status NOT IN ('cancelado','faltou')
-      AND start_time < ${endTime} AND end_time > ${time}`;
-  if (conflict) {
+  // Conferir o horário, achar ou criar a ficha e gravar, tudo com o dia do
+  // profissional trancado (agenda-slot.ts): horário ocupado não deixa ficha órfã.
+  const booked = await bookSlot({ professionalId, date, startTime: time, endTime }, async (tx) => {
+    // A ficha só é reaproveitada quando o telefone E o nome batem (patient-match.ts):
+    // a mãe que marca para o filho com o próprio celular ganha a ficha do filho.
+    const samePhone = await tx<{ id: number; name: string }[]>`
+      SELECT id, name FROM patients
+      WHERE regexp_replace(COALESCE(phone,''), '\\D', '', 'g') = ${digits}
+      ORDER BY id LIMIT 20`;
+    const existing = pickBooker(name, samePhone);
+
+    let patientId: number;
+    if (existing) {
+      patientId = existing.id;
+    } else {
+      const note = samePhone.length ? SHARED_PHONE_NOTE : null;
+      const [created] = await tx<{ id: number }[]>`
+        INSERT INTO patients (name, phone, email, notes)
+        VALUES (${name}, ${phone}, ${email || null}, ${note}) RETURNING id`;
+      patientId = created.id;
+    }
+
+    await tx`
+      INSERT INTO appointments (patient_id, professional_id, date, start_time, end_time, procedure, status, source)
+      VALUES (${patientId}, ${professionalId}, ${date}, ${time}, ${endTime}, 'Consulta', 'agendado', 'online')`;
+    return patientId;
+  });
+  if (booked === null) {
     redirect(`/agendar?prof=${professionalId}&date=${date}&erro=ocupado`);
   }
-
-  const digits = phone.replace(/\D/g, "");
-  const [existing] = await sql<{ id: number }>`
-    SELECT id FROM patients
-    WHERE regexp_replace(COALESCE(phone,''), '\\D', '', 'g') = ${digits}
-    ORDER BY id LIMIT 1`;
-
-  let patientId: number;
-  if (existing) {
-    patientId = existing.id;
-  } else {
-    const [created] = await sql<{ id: number }>`
-      INSERT INTO patients (name, phone, email)
-      VALUES (${name}, ${phone}, ${email || null}) RETURNING id`;
-    patientId = created.id;
-  }
-
-  await sql`
-    INSERT INTO appointments (patient_id, professional_id, date, start_time, end_time, procedure, status, source)
-    VALUES (${patientId}, ${professionalId}, ${date}, ${time}, ${endTime}, 'Consulta', 'agendado', 'online')`;
 
   revalidatePath("/", "layout");
   redirect(`/agendar/confirmado?prof=${professionalId}&date=${date}&time=${time}`);
