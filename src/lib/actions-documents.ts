@@ -31,6 +31,7 @@ import { searchMedications } from "./medications-db";
 import { searchCid } from "./cid-db";
 import {
   parseItems as parsePrescriptionItems,
+  prescriptionProblem,
   renderBody as renderPrescriptionBody,
   serializeItems as serializePrescriptionItems,
 } from "./prescription";
@@ -355,9 +356,15 @@ export async function emitDocumentsAction(formData: FormData): Promise<void> {
     });
     let body = item.body;
     if (item.kind === "receituario") {
+      const medications = parsePrescriptionItems(item.fields.medicamentos);
+      // A mesma regra da tela, de novo aqui: o que chega pode ser de um cliente antigo, de um
+      // rascunho ou de um protocolo de antes. Dose "___", controle especial sem quantidade,
+      // tarja preta ou dois tipos de receita no mesmo papel não são gravados.
+      const problem = prescriptionProblem(medications);
+      if (problem) redirect(retry(`receituario_${problem}`));
       // O receituário é a lista: o texto sai dela aqui, igual ao da tela, e não de um modelo
       // (receituário não tem modelo de texto). Só o antigo, sem lista, vai com o texto que veio.
-      body = renderPrescriptionBody(parsePrescriptionItems(item.fields.medicamentos)) || body;
+      body = renderPrescriptionBody(medications) || body;
     } else if (!body || item.body_auto !== "0") {
       body = renderTemplate(template.body, vars);
     }
@@ -431,6 +438,12 @@ export async function duplicateDocumentAction(formData: FormData): Promise<void>
 
   const today = todayISO();
   const stored = parseDocumentFields(original.fields);
+  // Duplicar copia sem abrir o compositor: uma receita com dose "___" (ou de controle especial
+  // sem quantidade) sairia de novo igual. Essa vai pelo "Renovar", que abre para completar.
+  if (original.kind === "receituario" && stored) {
+    const medications = parsePrescriptionItems(stored.fields.medicamentos);
+    if (medications.length > 0 && prescriptionProblem(medications)) redirect(`${page}?erro=receituario`);
+  }
   let body = original.body;
   let fieldsJson = original.fields;
   if (stored) {
@@ -451,8 +464,19 @@ export async function duplicateDocumentAction(formData: FormData): Promise<void>
       fields: stored.fields,
       kind: original.kind,
     });
-    body = renderTemplate(template.body, vars) || original.body;
-    fieldsJson = serializeDocumentFields({ template_id: templateId, fields: stored.fields });
+    // O receituário é a lista (não tem modelo de texto): o corpo sai dela, como na emissão.
+    body =
+      original.kind === "receituario"
+        ? renderPrescriptionBody(parsePrescriptionItems(stored.fields.medicamentos)) || original.body
+        : renderTemplate(template.body, vars) || original.body;
+    // A folha e a receita bilíngue do original vão junto: antes a cópia saía em português
+    // só e na folha antiga, e o paciente descobria no balcão da farmácia lá fora.
+    fieldsJson = serializeDocumentFields({
+      template_id: templateId,
+      fields: stored.fields,
+      folha: stored.folha,
+      bilingue: stored.bilingue === true && original.kind === "receituario",
+    });
   }
 
   const result = await insertDocument({

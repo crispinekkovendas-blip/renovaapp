@@ -7,11 +7,9 @@ import { canIssueDocuments, issuerProfessionalId } from "@/lib/document-permissi
 import { getClinicHeader } from "@/lib/documents-db";
 import { buildDocumentPdf } from "@/lib/pdf/document-pdf";
 import { normalizeSheetStyle } from "@/lib/sheet-style";
-import { formulaLines } from "@/lib/formulas";
 import { logoFor } from "@/lib/sheet-templates-db";
-import type { PdfMedication } from "@/lib/pdf/document-pdf";
 import { parseItems } from "@/lib/prescription";
-import { viasForMedications } from "@/lib/document-print";
+import { pdfPrescription } from "@/lib/document-print";
 import { patientDisplayName } from "@/lib/documents";
 import { fmtDate, todayISO } from "@/lib/format";
 
@@ -78,22 +76,7 @@ export async function POST(
   ]);
   if (!patient) return new NextResponse("Paciente não encontrado.", { status: 404 });
 
-  let vias = 1;
-  let medications: PdfMedication[] | undefined;
-  if (draft.kind === "receituario") {
-    const items = parseItems(draft.medicamentos ?? null);
-    if (items.length > 0) {
-      vias = viasForMedications(items);
-      medications = items.map((item) => ({
-        name: item.name,
-        quantity: item.quantity || null,
-        posology: item.posology,
-        route: item.route || null,
-        continuous: item.continuous,
-        formula: formulaLines(item.formula),
-      }));
-    }
-  }
+  const rx = draft.kind === "receituario" ? pdfPrescription(parseItems(draft.medicamentos ?? null)) : null;
 
   const style = draft.style ? normalizeSheetStyle(draft.style) : null;
   const logoImage = await logoFor(style);
@@ -104,8 +87,11 @@ export async function POST(
     logoImage,
     title: (draft.title ?? "").trim() || "Documento",
     body: draft.body ?? "",
-    medications,
-    vias,
+    medications: rx?.medications,
+    vias: rx?.vias ?? 1,
+    controlled: rx?.controlled
+      ? { patientCity: patient.city ?? null, emitterAddress: clinic.address || null, emitterPhone: clinic.phone || null }
+      : null,
     date: fmtDate(todayISO()),
     code: (draft.code ?? "").trim() || "RNV-PREVIA",
     validateUrl: `${base()}/validar/${(draft.code ?? "").trim()}`,

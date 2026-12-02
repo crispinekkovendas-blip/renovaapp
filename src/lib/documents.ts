@@ -509,6 +509,9 @@ export function parseDocumentFields(json: string | null | undefined): DocumentFi
     return {
       template_id: typeof id === "number" && Number.isInteger(id) && id > 0 ? id : null,
       fields: normalizeFieldValues(obj.fields as Record<string, unknown> | undefined),
+      // O modelo da folha e a receita bilíngue vão junto: "Duplicar" perdia os dois.
+      ...(obj.folha && typeof obj.folha === "object" && !Array.isArray(obj.folha) ? { folha: obj.folha } : {}),
+      ...(obj.bilingue === true ? { bilingue: true } : {}),
     };
   } catch {
     return null;
@@ -645,6 +648,29 @@ export interface ProtocolItem {
 
 /** Limite de documentos numa emissão (e num protocolo). */
 export const MAX_PROTOCOL_ITEMS = 10;
+
+/**
+ * O que um protocolo pode guardar dos campos: só o que serve a qualquer
+ * paciente — dias de afastamento, um dos motivos prontos do atestado, o
+ * destino do encaminhamento e a lista de medicamentos. História clínica,
+ * conduta, CID, acompanhante, horários e motivo escrito à mão são **do
+ * paciente de hoje**: até 01/12/2026 iam para o protocolo e preenchiam o
+ * documento do próximo paciente (e de outros profissionais, num protocolo da
+ * clínica). Vale ao salvar e também ao aplicar os protocolos já guardados.
+ */
+export function protocolFields(kind: DocumentKind, fields: DocumentFieldValues | null | undefined): DocumentFieldValues {
+  const f = fields ?? {};
+  const out: DocumentFieldValues = {};
+  if (f.dias) out.dias = f.dias;
+  if (f.destino) out.destino = f.destino;
+  if (f.medicamentos) out.medicamentos = f.medicamentos;
+  const presetReason = (ATESTADO_MOTIVOS as readonly string[]).includes(f.motivo ?? "") && f.motivo !== "Outro";
+  if (kind === "atestado" && presetReason) out.motivo = f.motivo;
+  return out;
+}
+
+/** Os campos que o protocolo deixa de fora (para a tela avisar ao salvar). */
+export const PROTOCOL_DROPPED_FIELDS = "história clínica, conduta, CID, acompanhante, horários e motivo escrito à mão";
 
 function positiveInt(value: unknown): number | null {
   return typeof value === "number" && Number.isInteger(value) && value > 0 ? value : null;

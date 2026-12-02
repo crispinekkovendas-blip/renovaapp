@@ -71,16 +71,78 @@ export function emptyItem(): PrescriptionItem {
   return { name: "", concentration: null, tarja: "desconhecida", quantity: "", posology: "", route: "Via oral", continuous: false };
 }
 
-/** Item utilizável: sem nome não existe receita; sem posologia a farmácia não dispensa. */
+/**
+ * A dose ficou em branco: as frases prontas trazem "___" no lugar do número
+ * quando a quantidade não foi dada (`applyPhrase`, posology.ts). Até 30/11/2026
+ * isso contava como posologia escrita, e a receita saía com "Tomar ___ gotas".
+ */
+export function hasBlankDose(posology: string): boolean {
+  return /_{3,}/.test(posology);
+}
+
+/**
+ * Controle Especial pede a quantidade a dispensar: é o que a farmácia retém e
+ * confere. Na receita simples ela ajuda, mas não falta.
+ */
+export function needsQuantity(item: Pick<PrescriptionItem, "tarja">): boolean {
+  return receiptKindFor(item.tarja) === "controle_especial";
+}
+
+/**
+ * Item que existe na receita: tem nome e posologia. É a regra de tudo o que
+ * lê receitas **já emitidas** (impressão, histórico, renovações, os mais
+ * receitados) — uma receita antiga não perde item por causa de regra nova.
+ */
 export function itemComplete(item: PrescriptionItem): boolean {
   return item.name.trim() !== "" && item.posology.trim() !== "";
 }
 
-export function whatIsMissing(item: PrescriptionItem): string[] {
-  const missing: string[] = [];
+/**
+ * Item pronto para **sair numa receita nova**: além de nome e posologia, a
+ * dose escrita (sem "___") e, no Controle Especial, a quantidade. É o que
+ * libera o "Pronto" do medicamento, o "Continuar" da receita e a emissão no
+ * servidor.
+ */
+export function itemReady(item: PrescriptionItem): boolean {
+  return whatIsMissing(item).length === 0;
+}
+
+export type MissingPart = "medicamento" | "posologia" | "dose" | "quantidade";
+
+export function whatIsMissing(item: PrescriptionItem): MissingPart[] {
+  const missing: MissingPart[] = [];
   if (!item.name.trim()) missing.push("medicamento");
   if (!item.posology.trim()) missing.push("posologia");
+  else if (hasBlankDose(item.posology)) missing.push("dose");
+  if (needsQuantity(item) && !item.quantity.trim()) missing.push("quantidade");
   return missing;
+}
+
+const MISSING_TEXT: Record<MissingPart, string> = {
+  medicamento: "falta o medicamento",
+  posologia: "sem posologia",
+  dose: "dose em branco (___)",
+  quantidade: "falta a quantidade (controle especial)",
+};
+
+/** "sem posologia", "dose em branco (___)"… — o que a tela mostra no item que não sai. */
+export function missingText(item: PrescriptionItem): string {
+  return whatIsMissing(item).map((part) => MISSING_TEXT[part]).join(" · ");
+}
+
+/**
+ * O que o servidor confere num receituário antes de gravar — a mesma regra
+ * da tela, porque o que chega pode ser de um cliente antigo, de um rascunho
+ * ou de um protocolo de antes: item incompleto, tarja preta (Notificação de
+ * Receita não sai aqui) ou dois tipos de receita no mesmo papel.
+ */
+export function prescriptionProblem(
+  items: readonly PrescriptionItem[]
+): "incompleta" | "tarja_preta" | "misturada" | null {
+  if (items.some((item) => !itemReady(item))) return "incompleta";
+  if (items.some((item) => receiptKindFor(item.tarja) === "notificacao")) return "tarja_preta";
+  if (new Set(items.map((item) => receiptKindFor(item.tarja))).size > 1) return "misturada";
+  return null;
 }
 
 /* ---------- Serialização (vai em `fields.medicamentos`) ---------- */

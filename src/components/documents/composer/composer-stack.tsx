@@ -4,6 +4,7 @@ import { memo, useState } from "react";
 import type { Dispatch, SetStateAction } from "react";
 import { MAX_COMPOSER_ITEMS, canEditItem, itemSummary } from "@/lib/composer";
 import type { ComposerItem } from "@/lib/composer";
+import { PROTOCOL_DROPPED_FIELDS } from "@/lib/documents";
 import { canNudge, moveItem, nudge } from "@/lib/reorder";
 import { IconChevron, IconPencil, IconTrash } from "./icons";
 import { Banner, KIND_BAR, ROUND_BTN } from "./ui";
@@ -69,8 +70,9 @@ export function ComposerStack({
           {protocol.open ? (
             <div className="rounded-xl border border-[var(--color-line)] bg-white p-3">
               <p className="text-xs text-pine-900/60">
-                Um protocolo guarda os tipos, modelos e campos desta pilha para emitir tudo de novo com um clique — o
-                texto é refeito para cada paciente.
+                Um protocolo guarda os tipos, modelos e campos gerais desta pilha para emitir tudo de novo com um clique — o
+                texto é refeito para cada paciente. O que é deste paciente ({PROTOCOL_DROPPED_FIELDS}) não vai para o
+                protocolo.
               </p>
               <div className="mt-2 flex flex-wrap items-end gap-2">
                 <div className="min-w-0 basis-full sm:flex-1 sm:basis-auto">

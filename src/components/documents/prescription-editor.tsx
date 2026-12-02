@@ -3,7 +3,7 @@
 import { Popover, PopoverClose } from "@/components/popover";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { searchMedicationsAction } from "@/lib/actions-documents";
-import { ROUTES, emptyItem, itemComplete, prescriptionWarnings, splitIntoDocuments } from "@/lib/prescription";
+import { ROUTES, emptyItem, itemComplete, itemReady, missingText, prescriptionWarnings, splitIntoDocuments } from "@/lib/prescription";
 import type { PrescriptionItem } from "@/lib/prescription";
 import { RECEIPT_KIND_LABEL, receiptKindFor } from "@/lib/medications";
 import type { Tarja } from "@/lib/medications";
@@ -28,6 +28,13 @@ import type { DoseOption, FrequentItem, RxProtocol } from "@/lib/rx-suggestions"
 import { RX_DRAG_TYPE, encodeDragItems } from "@/lib/rx-canvas";
 import type { DragEvent } from "react";
 import { MedIcon } from "./med-icon";
+
+/** O botão de enviar, enquanto o medicamento não está pronto, diz o que falta. */
+function readyHint(item: PrescriptionItem): string {
+  if (!item.posology.trim()) return "Escolha a posologia para enviar";
+  if (/_{3,}/.test(item.posology)) return "Troque o ___ pela dose para enviar";
+  return "Falta a quantidade (controle especial)";
+}
 
 /**
  * Editor do receituário: uma lista de medicamentos, não um texto.
@@ -281,7 +288,7 @@ export function PrescriptionEditor({
 
   const warnings = prescriptionWarnings(items, allergies);
   const documents = splitIntoDocuments(items);
-  const usable = items.filter(itemComplete).length;
+  const usable = items.filter(itemReady).length;
 
   return (
     <div className="space-y-4">
@@ -500,10 +507,10 @@ export function PrescriptionEditor({
             <button
               type="button"
               onClick={ship}
-              disabled={!itemComplete(current.item)}
+              disabled={!itemReady(current.item)}
               className="btn btn-primary w-full disabled:opacity-50 sm:w-auto"
             >
-              {itemComplete(current.item) ? "Enviar para a receita →" : "Escolha a posologia para enviar"}
+              {itemReady(current.item) ? "Enviar para a receita →" : readyHint(current.item)}
             </button>
             )}
           </div>
@@ -532,15 +539,15 @@ export function PrescriptionEditor({
                   key={index}
                   type="button"
                   onClick={() => onEdit(index)}
-                  title={itemComplete(item) ? `Editar ${item.name}` : "Sem posologia: não sai na receita. Clique para completar."}
+                  title={itemReady(item) ? `Editar ${item.name}` : `${missingText(item)}: não sai na receita. Clique para completar.`}
                   className={`max-w-full truncate rounded-xl border px-2.5 py-1 text-left text-[12px] font-bold transition-colors pointer-coarse:min-h-11 ${
-                    itemComplete(item)
+                    itemReady(item)
                       ? "border-[var(--color-line)] bg-white text-pine-950 hover:border-pine-400 hover:bg-pine-50"
                       : "border-amber-300 bg-amber-50 text-amber-900 hover:border-amber-400"
                   }`}
                 >
                   {index + 1}) {item.name}
-                  {itemComplete(item) ? null : <span className="font-normal"> · sem posologia</span>}
+                  {itemReady(item) ? null : <span className="font-normal"> · {missingText(item)}</span>}
                 </button>
               )
             )}
@@ -587,7 +594,7 @@ export function PrescriptionEditor({
           </ul>
           {usable < items.length ? (
             <p className="mt-2 text-[11.5px] text-pine-900/55">
-              {items.length - usable} item(ns) sem posologia não entram.
+              {items.length - usable} item(ns) incompleto(s): a receita só segue quando todos estiverem prontos.
             </p>
           ) : null}
         </div>
@@ -611,7 +618,7 @@ function RxList({ items, onOpen, onAdd }: { items: PrescriptionItem[]; onOpen(in
       ) : (
         <ul className="divide-y divide-[var(--color-line)] overflow-hidden rounded-2xl border border-[var(--color-line)] bg-white">
           {items.map((item, index) => {
-            const ok = itemComplete(item);
+            const ok = itemReady(item);
             return (
               <li key={index}>
                 <button
@@ -635,7 +642,7 @@ function RxList({ items, onOpen, onAdd }: { items: PrescriptionItem[]; onOpen(in
                       </span>
                     ) : (
                       <span className="mt-0.5 block text-[12.5px] font-semibold text-amber-800">
-                        Sem posologia — toque para completar
+                        {missingText(item)} — toque para completar
                       </span>
                     )}
                   </span>

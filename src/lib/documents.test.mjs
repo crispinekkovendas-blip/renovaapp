@@ -34,6 +34,7 @@ import {
   patientFirstName,
   patientInitials,
   printableCid,
+  protocolFields,
   protocolSummary,
   renderTemplate,
   serializeDocumentFields,
@@ -607,4 +608,25 @@ test("pickTemplate: modelo do tipo vale, e título vazio herda o padrão", () =>
     template: { title: "Relatório médico", body: "b" },
     templateId: 5,
   });
+});
+
+test("parseDocumentFields guarda a folha e a receita bilíngue (o Duplicar perdia os dois)", () => {
+  const json = serializeDocumentFields({ template_id: null, fields: { medicamentos: "[]" }, folha: { accent: "#123456" }, bilingue: true });
+  const parsed = parseDocumentFields(json);
+  assert.deepEqual(parsed.folha, { accent: "#123456" });
+  assert.equal(parsed.bilingue, true);
+  const plain = parseDocumentFields(serializeDocumentFields({ template_id: 2, fields: { dias: "1" } }));
+  assert.equal(plain.folha, undefined);
+  assert.equal(plain.bilingue, undefined);
+});
+
+test("protocolFields: só o que serve a qualquer paciente", () => {
+  assert.deepEqual(
+    protocolFields("atestado", { dias: "2", motivo: ATESTADO_MOTIVOS[0], cid: "A09", cid_consent: "1" }),
+    { dias: "2", motivo: ATESTADO_MOTIVOS[0] }
+  );
+  assert.deepEqual(protocolFields("atestado", { motivo: "Outro" }), {});
+  assert.deepEqual(protocolFields("encaminhamento", { destino: "Ortopedia", motivo: ATESTADO_MOTIVOS[0], historia: "x", conduta: "y" }), { destino: "Ortopedia" });
+  assert.deepEqual(protocolFields("receituario", { medicamentos: "[1]" }), { medicamentos: "[1]" });
+  assert.deepEqual(protocolFields("atestado", null), {});
 });

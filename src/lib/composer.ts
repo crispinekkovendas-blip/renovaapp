@@ -11,6 +11,7 @@ import {
   normalizeFieldValues,
   normalizeSubkind,
   parseDocumentFields,
+  protocolFields,
   renderTemplate,
 } from "./documents.ts";
 import type {
@@ -262,7 +263,9 @@ export function applyProtocol(
           subkind: item.subkind,
           templateId: item.template_id,
           templates,
-          fields: item.fields,
+          // Os campos padrão do tipo, e por cima só os gerais do protocolo: um protocolo
+          // salvo antes de 01/12/2026 pode trazer a história ou o CID de outro paciente.
+          fields: { ...defaultFieldValues(fieldsFor(item.kind, item.subkind)), ...protocolFields(item.kind, item.fields) },
           title: item.title,
           ctx,
           random,
@@ -443,14 +446,18 @@ export function parseItems(json: string | null | undefined, random?: RandomSourc
   return out;
 }
 
-/** O que "Salvar como protocolo" guarda de cada item: tipo, modelo, título e campos — nunca o texto nem o código. */
+/**
+ * O que "Salvar como protocolo" guarda de cada item: tipo, modelo, título e
+ * os campos gerais (`protocolFields`) — nunca o texto, o código nem o que é
+ * do paciente de hoje.
+ */
 export function itemsToProtocol(items: ReadonlyArray<ComposerItem>): ProtocolItem[] {
   return items.slice(0, MAX_PROTOCOL_ITEMS).map((item) => ({
     kind: item.kind,
     subkind: item.subkind,
     template_id: item.template_id,
     title: item.title.trim() || null,
-    fields: normalizeFieldValues(item.fields),
+    fields: protocolFields(item.kind, normalizeFieldValues(item.fields)),
   }));
 }
 

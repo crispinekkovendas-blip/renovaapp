@@ -86,6 +86,22 @@ function inteiro(n: number): string {
   }, "");
 }
 
+/**
+ * Inteiro 1–999.999 por extenso, concordando com o que se conta: "uma caixa",
+ * "duas ampolas", "duzentas cápsulas"; "um frasco", "dois tubos". É o que vai
+ * entre parênteses na quantidade do Receituário de Controle Especial.
+ * Fora do intervalo (ou não inteiro), "".
+ */
+export function numeroPorExtenso(n: number, genero: "m" | "f" = "m"): string {
+  if (!Number.isInteger(n) || n < 1 || n > 999_999) return "";
+  const texto = inteiro(n);
+  if (genero === "m") return texto;
+  return texto
+    .replace(/\bum\b/g, "uma")
+    .replace(/\bdois\b/g, "duas")
+    .replace(/entos\b/g, "entas");
+}
+
 export function valorPorExtenso(cents: number): string {
   if (!Number.isFinite(cents)) throw new RangeError("Valor inválido para extenso.");
   const total = Math.round(cents);

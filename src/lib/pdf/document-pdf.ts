@@ -1,4 +1,4 @@
-import { PDFDocument, rgb, setCharacterSpacing, type PDFFont, type PDFPage, type PDFImage } from "pdf-lib";
+import { PDFDocument, degrees, rgb, setCharacterSpacing, type PDFFont, type PDFPage, type PDFImage } from "pdf-lib";
 import fontkit from "@pdf-lib/fontkit";
 import QRCode from "qrcode";
 import { wrapText, linesThatFit } from "./layout.ts";
@@ -8,6 +8,7 @@ import { SIGNATURE_LENGTH } from "./sign.ts";
 import { REGULAR_TTF_BASE64 } from "./fonts/regular.ts";
 import { BOLD_TTF_BASE64 } from "./fonts/bold.ts";
 import { BILINGUAL, toSpanish } from "../formulas.ts";
+import { BUYER_FIELDS, SUPPLIER_FIELDS } from "../controlled-rx.ts";
 import { DEFAULT_SHEET_STYLE, LEGACY_SHEET_STYLE, RULE_HEIGHT, SCALE_FACTOR, hexToRgb01, tint, type SheetStyle } from "../sheet-style.ts";
 
 /**
@@ -38,6 +39,7 @@ const W = A4.width - M * 2;
 const TINTA = rgb(0.17, 0.15, 0.2);
 const CINZA = rgb(0.45, 0.42, 0.5);
 const LINHA = rgb(0.88, 0.86, 0.92);
+const REVOGADO = rgb(0.75, 0.1, 0.1);
 const BRANCO = rgb(1, 1, 1);
 
 type Color = ReturnType<typeof rgb>;
@@ -135,6 +137,23 @@ export interface PdfDocumentInput {
   /** Logotipo do modelo (data URL PNG/JPEG), já lido de `settings`. */
   logoImage?: string | null;
   /**
+   * Receituário de Controle Especial (Anexo XVII da Portaria SVS/MS 344/98):
+   * endereço do paciente e do emitente abaixo do paciente e, no pé de cada
+   * via, a identificação do comprador e do fornecedor para a farmácia
+   * preencher. O que o cadastro não tem sai como linha em branco.
+   */
+  controlled?: {
+    patientCity?: string | null;
+    emitterAddress?: string | null;
+    emitterPhone?: string | null;
+  } | null;
+  /**
+   * Documento revogado: "REVOGADO" na diagonal e uma faixa no alto de toda
+   * página. Antes o PDF de um documento revogado saía limpo, igual a um
+   * válido, e podia ser mandado ao paciente ou à farmácia.
+   */
+  revoked?: { date: string; reason?: string | null } | null;
+  /**
    * Reserva o espaço da assinatura ICP-Brasil (PAdES). Só no documento que vai
    * ser assinado: num PDF de imprimir, o campo vazio aparece como "assinatura
    * inválida" em alguns leitores.
@@ -158,6 +177,16 @@ function safe(text: string): string {
     .replace(/[−‒―]/g, "-")
     .replace(/ /g, " ")
     .replace(/[​-‏﻿]/g, "");
+}
+
+/**
+ * Só os caracteres que a fonte tem. Para texto livre que ninguém revisou na
+ * tela da folha (motivo da revogação, endereço da clínica, cidade): um emoji
+ * ali não pode impedir o PDF de sair.
+ */
+function printable(font: PDFFont, text: string): string {
+  const supported = new Set(font.getCharacterSet());
+  return [...safe(text)].filter((ch) => supported.has(ch.codePointAt(0) ?? 0)).join("");
 }
 
 /** Retângulo de cantos arredondados — pdf-lib não tem, então vai por path SVG. */
@@ -333,7 +362,125 @@ function header(page: PDFPage, fonts: Fonts, input: PdfDocumentInput, viaLabel: 
     row(rest, [M + pad, M + pad + 170, M + pad + 300], y - nameRow);
   }
 
-  return y - h - 28;
+  if (!input.controlled) return y - h - 28;
+  return controlledRows(page, fonts, input.controlled, y - h - 18) - 22;
+}
+
+/** Linha para preencher à mão, com o rótulo em cima. */
+function blankLine(page: PDFPage, x: number, y: number, w: number) {
+  page.drawRectangle({ x, y, width: w, height: 0.6, color: CINZA });
+}
+
+/**
+ * Controle Especial, logo abaixo do paciente: o endereço do paciente (o
+ * cadastro só tem a cidade — o resto é escrito à mão) e o do emitente.
+ */
+function controlledRows(page: PDFPage, fonts: Fonts, info: NonNullable<PdfDocumentInput["controlled"]>, top: number): number {
+  const cityX = M + W - 150;
+  label(page, fonts, "Endereço do paciente", M, top - 8);
+  blankLine(page, M, top - 24, cityX - M - 14);
+  label(page, fonts, "Cidade", cityX, top - 8);
+  const city = info.patientCity ? printable(fonts.reg, info.patientCity).trim() : "";
+  if (city) {
+    page.drawText(city, { x: cityX, y: top - 21, size: 9, font: fonts.reg, color: TINTA });
+  } else {
+    blankLine(page, cityX, top - 24, W - (cityX - M));
+  }
+
+  const y = top - 38;
+  label(page, fonts, "Endereço e telefone do emitente", M, y - 8);
+  const emitter = printable(fonts.reg, [info.emitterAddress, info.emitterPhone].filter(Boolean).join(" · ")).trim();
+  if (emitter) {
+    const lines = wrapText(emitter, W, (t) => fonts.reg.widthOfTextAtSize(t, 9)).slice(0, 2);
+    lines.forEach((line, i) => page.drawText(line, { x: M, y: y - 21 - i * 11, size: 9, font: fonts.reg, color: TINTA }));
+    return y - 24 - (lines.length - 1) * 11;
+  }
+  blankLine(page, M, y - 24, W);
+  return y - 24;
+}
+
+/** Altura do bloco de comprador e fornecedor, no pé de cada via do Controle Especial. */
+const CONTROLLED_BLOCK_H = 96;
+
+/**
+ * O pé do Controle Especial, acima da assinatura: comprador à esquerda,
+ * fornecedor à direita — o que a farmácia preenche ao dispensar.
+ */
+function controlledBlock(page: PDFPage, fonts: Fonts, bottom: number) {
+  const top = bottom + CONTROLLED_BLOCK_H;
+  const gap = 14;
+  const leftW = W * 0.6;
+  const rightX = M + leftW + gap;
+  const rightW = W - leftW - gap;
+  page.drawRectangle({ x: M, y: bottom, width: leftW, height: CONTROLLED_BLOCK_H, borderColor: LINHA, borderWidth: 0.8 });
+  page.drawRectangle({ x: rightX, y: bottom, width: rightW, height: CONTROLLED_BLOCK_H, borderColor: LINHA, borderWidth: 0.8 });
+
+  const title = (text: string, x: number) =>
+    page.drawText(safe(text), { x: x + 8, y: top - 13, size: 7.5, font: fonts.bold, color: TINTA });
+  title("IDENTIFICAÇÃO DO COMPRADOR", M);
+  title("IDENTIFICAÇÃO DO FORNECEDOR", rightX);
+
+  // Cada linha do comprador divide a largura entre os seus campos.
+  const inner = leftW - 16;
+  BUYER_FIELDS.forEach((fields, row) => {
+    const y = top - 30 - row * 17;
+    const widths = fields.length === 3 ? [0.45, 0.15, 0.4] : fields.length === 2 ? [0.5, 0.5] : [1];
+    let x = M + 8;
+    fields.forEach((field, i) => {
+      const w = inner * widths[i];
+      const text = safe(field);
+      page.drawText(text, { x, y, size: 7, font: fonts.reg, color: CINZA });
+      const start = x + fonts.reg.widthOfTextAtSize(text, 7) + 4;
+      blankLine(page, start, y - 1, Math.max(10, x + w - start - 8));
+      x += w;
+    });
+  });
+
+  // Fornecedor: assinatura (espaço para assinar) e data.
+  const sx = rightX + 8;
+  const sw = rightW - 16;
+  blankLine(page, sx, top - 52, sw);
+  page.drawText(safe(SUPPLIER_FIELDS[0]), { x: sx, y: top - 61, size: 7, font: fonts.reg, color: CINZA });
+  const dateLabel = safe(`${SUPPLIER_FIELDS[1]}`);
+  page.drawText(dateLabel, { x: sx, y: bottom + 12, size: 7, font: fonts.reg, color: CINZA });
+  page.drawText("____/____/________", {
+    x: sx + fonts.reg.widthOfTextAtSize(dateLabel, 7) + 6,
+    y: bottom + 12,
+    size: 8,
+    font: fonts.reg,
+    color: CINZA,
+  });
+}
+
+/** "REVOGADO" na diagonal e a faixa do alto, por cima de tudo, em toda página. */
+function revokedStamp(page: PDFPage, fonts: Fonts, revoked: NonNullable<PdfDocumentInput["revoked"]>) {
+  const mark = "REVOGADO";
+  const size = 96;
+  const w = fonts.bold.widthOfTextAtSize(mark, size);
+  const k = Math.SQRT1_2;
+  page.drawText(mark, {
+    x: A4.width / 2 - (w / 2) * k + (size / 2) * k,
+    y: A4.height / 2 - (w / 2) * k - (size / 2) * k,
+    size,
+    font: fonts.bold,
+    color: REVOGADO,
+    opacity: 0.16,
+    rotate: degrees(45),
+  });
+  const reason = revoked.reason ? printable(fonts.bold, revoked.reason).trim() : "";
+  const banner = safe(
+    `Documento REVOGADO em ${revoked.date}${reason ? ` — ${reason}` : ""}. Não vale como documento: confira o código.`
+  );
+  const lines = wrapText(banner, A4.width - 2 * 24, (t) => fonts.bold.widthOfTextAtSize(t, 8.5)).slice(0, 2);
+  lines.forEach((line, i) => {
+    page.drawText(line, {
+      x: (A4.width - fonts.bold.widthOfTextAtSize(line, 8.5)) / 2,
+      y: A4.height - 16 - i * 11,
+      size: 8.5,
+      font: fonts.bold,
+      color: REVOGADO,
+    });
+  });
 }
 
 async function footer(
@@ -354,6 +501,7 @@ async function footer(
     page.drawText(t, { x, y: M + 106 + i * 11, size: 8, font: fonts.reg, color: CINZA });
   });
   page.drawRectangle({ x: M, y: M + 100, width: W, height: 0.8, color: LINHA });
+  if (input.controlled) controlledBlock(page, fonts, M + 106 + notes.length * 11 + 4);
 
   // ── Autenticidade, à esquerda
   const qr = 54;
@@ -556,7 +704,9 @@ export async function buildDocumentPdf(input: PdfDocumentInput): Promise<Uint8Ar
   const labels = input.viaLabels ?? (vias === 2 ? ["1ª via — Farmácia (retenção)", "2ª via — Paciente"] : []);
   // Cada linha a mais acima do rodapé (declaração bilíngue, nota do modelo) sobe o fim do corpo.
   const noteLines = (input.bilingual ? BILINGUAL.declaration.length : 0) + (look.style.footerNote ? 1 : 0);
-  const bodyBottom = M + 118 + Math.max(0, noteLines - 1) * 11;
+  // O Controle Especial guarda, acima das notas, o bloco do comprador e do fornecedor.
+  const bodyBottom =
+    M + 118 + Math.max(0, noteLines - 1) * 11 + (input.controlled ? CONTROLLED_BLOCK_H + 4 + (noteLines > 0 ? 11 : 0) + 10 : 0);
 
   const meds = input.medications?.length
     ? input.medications.map((m) => ({ item: m, ...medicationHeight(fonts, m, look, input.bilingual) }))
@@ -601,6 +751,10 @@ export async function buildDocumentPdf(input: PdfDocumentInput): Promise<Uint8Ar
     for (let i = 0; i < pages.length; i += 1) {
       await footer(pages[i], fonts, input, signature, i + 1, pages.length, look);
     }
+  }
+
+  if (input.revoked) {
+    for (const page of pdf.getPages()) revokedStamp(page, fonts, input.revoked);
   }
 
   if (input.signaturePlaceholder) {

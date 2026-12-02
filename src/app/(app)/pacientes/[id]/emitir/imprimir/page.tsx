@@ -76,7 +76,8 @@ export default async function PrintAllPage({
               viaLabel={sheet.viaLabel}
               titleSuffix={sheet.titleSuffix}
               notes={sheet.notes}
-              patient={{ name: doc.patient_name, cpf: doc.patient_cpf, social_name: doc.patient_social_name }}
+              controlled={sheet.controlled}
+              patient={{ name: doc.patient_name, cpf: doc.patient_cpf, social_name: doc.patient_social_name, city: doc.patient_city }}
               professional={{
                 name: doc.professional_name,
                 council: doc.professional_council,

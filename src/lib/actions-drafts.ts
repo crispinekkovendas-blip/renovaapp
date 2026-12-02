@@ -65,6 +65,18 @@ export async function saveDraftAction(
   }
 }
 
+/**
+ * Apaga, sem redirecionar, um rascunho que um autosave criou enquanto a
+ * emissão já estava a caminho (o compositor chama depois de emitir).
+ */
+export async function discardDraftAction(patientId: number, draftId: number): Promise<void> {
+  const session = await requireSession();
+  if (!canIssueDocuments(session)) return;
+  if (!Number.isInteger(patientId) || !Number.isInteger(draftId) || draftId <= 0) return;
+  await deleteDraft(draftId, patientId).catch(() => undefined);
+  revalidatePath(`/pacientes/${patientId}`);
+}
+
 /** "Excluir" na lista de rascunhos da ficha. */
 export async function deleteDraftAction(formData: FormData): Promise<void> {
   const session = await requireSession();

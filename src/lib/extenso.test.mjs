@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { valorPorExtenso } from "./extenso.ts";
+import { numeroPorExtenso, valorPorExtenso } from "./extenso.ts";
 
 test("zero", () => {
   assert.equal(valorPorExtenso(0), "zero reais");
@@ -93,4 +93,19 @@ test("rejeita negativos, acima do máximo e não finitos", () => {
   assert.throws(() => valorPorExtenso(-1), RangeError);
   assert.throws(() => valorPorExtenso(100_000_000_000), RangeError);
   assert.throws(() => valorPorExtenso(Number.NaN), RangeError);
+});
+
+test("quantidade por extenso concorda com o que se conta (controle especial)", () => {
+  assert.equal(numeroPorExtenso(1, "f"), "uma");
+  assert.equal(numeroPorExtenso(2, "f"), "duas");
+  assert.equal(numeroPorExtenso(1), "um");
+  assert.equal(numeroPorExtenso(30), "trinta");
+  assert.equal(numeroPorExtenso(21, "f"), "vinte e uma");
+  assert.equal(numeroPorExtenso(200, "f"), "duzentas");
+  assert.equal(numeroPorExtenso(500, "f"), "quinhentas");
+  assert.equal(numeroPorExtenso(120, "f"), "cento e vinte");
+  assert.equal(numeroPorExtenso(2002, "f"), "duas mil e duas");
+  assert.equal(numeroPorExtenso(0), "");
+  assert.equal(numeroPorExtenso(1.5), "");
+  assert.equal(numeroPorExtenso(1_000_000), "");
 });

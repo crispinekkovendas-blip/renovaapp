@@ -433,3 +433,32 @@ test("mergeStacks: reabrir um rascunho depois de um F5 não dobra a pilha", () =
   // Depois do F5 a pilha guardada já tem os itens do rascunho: entram uma vez só.
   assert.deepEqual(mergeStacks([a, b], [a, b, seed]).map((i) => i.body), ["A.", "B.", "Semente."]);
 });
+
+test("protocolo não leva o que é do paciente de hoje — nem ao salvar, nem ao aplicar um antigo", () => {
+  const encaminhamento = buildItem({
+    kind: "encaminhamento",
+    templateId: 3,
+    templates,
+    fields: { destino: "Infectologia", cid: "B24", motivo: "Seguimento", historia: "HIV em TARV desde 2019", conduta: "TARV" },
+    ctx,
+  });
+  const atestado = buildItem({ kind: "atestado", templateId: 1, templates, fields: { dias: "3", motivo: ATESTADO_MOTIVOS[1], cid: "J11" }, ctx });
+  const acompanhante = buildItem({ kind: "atestado", subkind: "acompanhante", templates, fields: { acompanhante: "João", entrada: "08:00" }, ctx });
+  const saved = itemsToProtocol([encaminhamento, atestado, acompanhante]);
+  assert.deepEqual(saved.map((item) => item.fields), [
+    { destino: "Infectologia" },
+    { dias: "3", motivo: ATESTADO_MOTIVOS[1] },
+    {},
+  ]);
+  // Motivo escrito à mão (o "Outro") é do paciente: fica de fora.
+  const outro = buildItem({ kind: "atestado", templateId: 1, templates, fields: { dias: "1", motivo: "Crise de ansiedade" }, ctx });
+  assert.deepEqual(itemsToProtocol([outro])[0].fields, { dias: "1" });
+
+  // Um protocolo guardado antes da regra ainda traz a história: aplicar não a repassa.
+  const old = [{ kind: "encaminhamento", subkind: null, template_id: 3, title: null, fields: { destino: "Cardiologia", historia: "Dor torácica de outro paciente", cid: "I20" } }];
+  const [applied] = applyProtocol(old, templates, ctx, sequence());
+  assert.equal(applied.fields.historia, undefined);
+  assert.equal(applied.fields.cid, undefined);
+  assert.equal(applied.fields.destino, "Cardiologia");
+  assert.doesNotMatch(applied.body, /outro paciente/);
+});

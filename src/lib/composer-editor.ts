@@ -236,6 +236,12 @@ const EMIT_ERROR_MESSAGE: Record<string, string> = {
   campos: "Faltou escolher o profissional que assina.",
   itens: "Nenhum documento chegou para emitir. Inclua pelo menos um e tente de novo.",
   permissao: "Documento médico é emitido pelo profissional (ou pelo administrador). A recepção pode imprimir e enviar os já emitidos.",
+  receituario_incompleta:
+    "Um receituário tem medicamento incompleto — dose em branco (___) ou, no controle especial, sem a quantidade. Abra-o em Editar, complete e emita de novo.",
+  receituario_tarja_preta:
+    "Um receituário tem medicamento de tarja preta, que exige a Notificação de Receita numerada e não sai aqui. Abra-o em Editar e tire o item.",
+  receituario_misturada:
+    "Um receituário juntou receita simples e de controle especial no mesmo papel. Abra-o em Editar e salve de novo — a receita se separa sozinha.",
 };
 
 /** O `?erro=` que `emitDocumentsAction` devolve, em português. */

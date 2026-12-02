@@ -2,7 +2,12 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   emptyItem,
+  hasBlankDose,
   itemComplete,
+  itemReady,
+  missingText,
+  needsQuantity,
+  prescriptionProblem,
   whatIsMissing,
   serializeItems,
   parseItems,
@@ -147,4 +152,39 @@ test("receita limpa não inventa aviso", () => {
 test("item incompleto não gera aviso nem documento", () => {
   assert.deepEqual(prescriptionWarnings([emptyItem()], "qualquer"), []);
   assert.deepEqual(splitIntoDocuments([emptyItem()]), []);
+});
+
+/* ---------- Revisão de 29/11: dose "___" e quantidade do controle especial ---------- */
+
+const rxItem = (patch = {}) => ({ ...emptyItem(), name: "Dipirona 500 mg/mL gotas", tarja: "livre", posology: "Tomar 40 gotas de 6 em 6 horas", ...patch });
+
+test("dose \"___\" não está pronta: a frase pronta sem a quantidade não sai na receita", () => {
+  const blank = rxItem({ posology: "Tomar ___ gotas de 8 em 8 horas por 5 dias" });
+  assert.equal(hasBlankDose(blank.posology), true);
+  assert.equal(itemReady(blank), false);
+  assert.deepEqual(whatIsMissing(blank), ["dose"]);
+  assert.equal(missingText(blank), "dose em branco (___)");
+  // Receita já emitida com "___" continua existindo no histórico e na impressão.
+  assert.equal(itemComplete(blank), true);
+  assert.equal(itemReady(rxItem()), true);
+});
+
+test("controle especial pede a quantidade; o simples não", () => {
+  const amoxi = rxItem({ name: "Amoxicilina 500 mg", tarja: "vermelha_retida", quantity: "" });
+  assert.equal(needsQuantity(amoxi), true);
+  assert.deepEqual(whatIsMissing(amoxi), ["quantidade"]);
+  assert.equal(itemReady({ ...amoxi, quantity: "21 cápsulas" }), true);
+  assert.equal(needsQuantity(rxItem({ tarja: "vermelha" })), false);
+  assert.equal(itemReady(rxItem({ quantity: "" })), true);
+});
+
+test("o servidor recusa receita incompleta, tarja preta ou dois tipos de receita no mesmo papel", () => {
+  assert.equal(prescriptionProblem([rxItem()]), null);
+  assert.equal(prescriptionProblem([rxItem({ posology: "Tomar ___ gotas" })]), "incompleta");
+  assert.equal(prescriptionProblem([rxItem({ tarja: "preta", quantity: "1 caixa" })]), "tarja_preta");
+  assert.equal(
+    prescriptionProblem([rxItem(), rxItem({ name: "Sertralina 50 mg", tarja: "vermelha_retida", quantity: "30 comprimidos" })]),
+    "misturada"
+  );
+  assert.equal(prescriptionProblem([rxItem({ tarja: "livre" }), rxItem({ name: "Losartana", tarja: "vermelha" })]), null);
 });

@@ -74,7 +74,7 @@ export default async function HubDocumentPage({
   // O Controle Especial imprime as duas vias, cada uma na sua folha (a farmácia retém a primeira).
   const sheets = printSheetsFor(doc);
   const sheetProps = {
-    patient: { name: doc.patient_name, cpf: doc.patient_cpf, social_name: doc.patient_social_name },
+    patient: { name: doc.patient_name, cpf: doc.patient_cpf, social_name: doc.patient_social_name, city: doc.patient_city },
     professional: {
       name: doc.professional_name,
       council: doc.professional_council,
@@ -108,6 +108,7 @@ export default async function HubDocumentPage({
           document={{ ...doc, body: sheets[0].body }}
           titleSuffix={sheets[0].titleSuffix}
           notes={sheets[0].notes}
+          controlled={sheets[0].controlled}
         />
       ) : (
         <>
@@ -122,6 +123,7 @@ export default async function HubDocumentPage({
                   viaLabel={sheet.viaLabel}
                   titleSuffix={sheet.titleSuffix}
                   notes={sheet.notes}
+                  controlled={sheet.controlled}
                 />
               </FitWidth>
             ))}

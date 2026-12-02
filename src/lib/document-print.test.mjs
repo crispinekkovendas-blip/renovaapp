@@ -1,6 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { VIA_LABELS, bilingualBody, documentMedications, printSheetsFor, viasForMedications } from "./document-print.ts";
+import {
+  VIA_LABELS,
+  bilingualBody,
+  documentMedications,
+  isControlled,
+  pdfPrescription,
+  printSheetsFor,
+  viasForMedications,
+} from "./document-print.ts";
 import { serializeDocumentFields } from "./documents.ts";
 
 const med = (name, tarja, patch = {}) => ({
@@ -20,15 +28,30 @@ const receituario = (items, extra = {}) => ({
 });
 
 test("controle especial imprime duas folhas, uma por via, com o rótulo da via", () => {
-  const sheets = printSheetsFor(receituario([med("Amoxicilina 500 mg", "vermelha_retida")]));
+  const sheets = printSheetsFor(receituario([med("Amoxicilina 500 mg", "vermelha_retida", { quantity: "2 caixas" })]));
   assert.deepEqual(sheets.map((s) => s.viaLabel), [...VIA_LABELS]);
-  assert.ok(sheets.every((s) => s.body === "1) texto guardado" && s.titleSuffix === null && s.notes.length === 0));
+  // O texto é refeito da lista, com a quantidade também por extenso (Anexo XVII).
+  assert.ok(sheets.every((s) => s.body.startsWith("1) Amoxicilina 500 mg — 2 (duas) caixas") && s.titleSuffix === null));
+  assert.ok(sheets.every((s) => s.controlled === true && s.notes.length === 0));
+});
+
+test("controle especial no PDF: vias, extenso e o pé do comprador; o simples fica como era", () => {
+  const rx = pdfPrescription([med("Dipirona 500 mg", "livre", { quantity: "1 frasco" }), med("Sertralina 50 mg", "vermelha_retida", { quantity: "30 comprimidos" })]);
+  assert.equal(rx.vias, 2);
+  assert.equal(rx.controlled, true);
+  assert.deepEqual(rx.medications.map((m) => m.quantity), ["1 (um) frasco", "30 (trinta) comprimidos"]);
+  const simple = pdfPrescription([med("Dipirona 500 mg", "livre", { quantity: "1 frasco" })]);
+  assert.deepEqual([simple.vias, simple.controlled, simple.medications[0].quantity], [1, false, "1 frasco"]);
+  assert.equal(pdfPrescription([]), null);
+  assert.equal(isControlled([med("Dipirona", "vermelha")]), false);
 });
 
 test("receituário simples e os outros documentos: uma folha, sem rótulo", () => {
   assert.deepEqual(printSheetsFor(receituario([med("Dipirona 500 mg", "livre")])).map((s) => s.viaLabel), [null]);
   const atestado = printSheetsFor({ kind: "atestado", body: "Atesto.", fields: null });
-  assert.deepEqual(atestado, [{ viaLabel: null, titleSuffix: null, body: "Atesto.", notes: [] }]);
+  assert.deepEqual(atestado, [{ viaLabel: null, titleSuffix: null, body: "Atesto.", notes: [], controlled: false }]);
+  // Receituário simples: o texto guardado vai como está.
+  assert.equal(printSheetsFor(receituario([med("Dipirona 500 mg", "livre")]))[0].body, "1) texto guardado");
   // Receituário antigo, sem lista: uma folha com o texto.
   assert.equal(printSheetsFor({ kind: "receituario", body: "Texto.", fields: null }).length, 1);
 });

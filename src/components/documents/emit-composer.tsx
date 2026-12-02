@@ -44,12 +44,12 @@ import type { ComposerStep, ComposerTab } from "@/lib/composer-editor";
 import { SCREEN_TITLE, initialScreen, isTextTab, screenAfterType, screenForTab } from "@/lib/composer-screens";
 import { stackStorageKey } from "@/lib/composer-rail";
 import { fmtDate } from "@/lib/format";
-import { blockedItems, itemComplete, serializeItems as serializePrescription } from "@/lib/prescription";
+import { blockedItems, itemReady, missingText, serializeItems as serializePrescription } from "@/lib/prescription";
 import type { PrescriptionItem } from "@/lib/prescription";
 import { ComposerRail } from "./composer-rail";
 import type { RailDocument, RailPatient } from "./composer-rail";
 import { DocumentPreview } from "./document-preview";
-import { BlockedNotice, prescriptionPages } from "./composer/preview-pages";
+import { BlockedNotice, IncompleteNotice, prescriptionPages } from "./composer/preview-pages";
 import type { PreviewPage } from "./composer/preview-viewer";
 import { RX_DRAG_TYPE, decodeDragItems, documentIndexes, firstAdded, pageOfItem } from "@/lib/rx-canvas";
 import { moveItem } from "@/lib/reorder";
@@ -261,6 +261,11 @@ export function EmitComposer({
     [tab, editor.kind, editor.subkind, editor.templateId, editor.fields, editor.manualBody, editor.manualTitle, items, rx, rxEditing]
   );
   const draft = useDraft({ patientId, initialId: initialDraftId, state: draftSnapshot });
+  // A emissão voltou com erro (a página fica): o autosave, parado ao emitir, volta a valer.
+  const resumeDraft = draft.resume;
+  useEffect(() => {
+    if (error) resumeDraft();
+  }, [error, resumeDraft]);
 
   // Rascunho que ficou no navegador (sem a migração): só dá para ler depois da hidratação.
   const restoredLocal = useRef(false);
@@ -610,7 +615,18 @@ export function EmitComposer({
         })
       : [{ key: "folha", label: title || "Documento", pdfIndex: 0, node: <PreviewSheet {...sheetProps} title={title} body={body} /> }];
   const blocked = tab === "receituario" ? blockedItems(rx) : [];
-  const notice = blocked.length > 0 ? <BlockedNotice blocked={blocked} /> : null;
+  // Dose "___" ou controle especial sem quantidade: não sai, e o aviso diz o que falta.
+  const unready =
+    tab === "receituario"
+      ? rx.flatMap((item, index) => (itemReady(item) ? [] : [{ index, name: item.name || "Medicamento", missing: missingText(item) }]))
+      : [];
+  const notice =
+    blocked.length > 0 || unready.length > 0 ? (
+      <div className="space-y-2">
+        <IncompleteNotice items={unready} />
+        <BlockedNotice blocked={blocked} />
+      </div>
+    ) : null;
   const goToPage = sheetFocus ? pageOfItem(pages, sheetFocus.index) : -1;
   const preview = {
     pages,
@@ -642,7 +658,11 @@ export function EmitComposer({
           ? openMedication?.name.trim() || SCREEN_TITLE.medicamento
           : SCREEN_TITLE[screen];
   // O que "Incluir na emissão" leva: a receita (um papel por tipo) ou o documento de texto.
-  const canInclude = tab === "receituario" ? rxSummary.docs.length > 0 && !rxFull : !!body.trim() && (!full || !!editor.editing);
+  // A receita só segue com todo medicamento pronto: antes, um item incompleto ficava de fora calado.
+  const canInclude =
+    tab === "receituario"
+      ? rxSummary.docs.length > 0 && !rxFull && unready.length === 0
+      : !!body.trim() && (!full || !!editor.editing);
   const include = tab === "receituario" ? includePrescription : includeItem;
 
   const rail = (
@@ -804,7 +824,7 @@ export function EmitComposer({
             ? { primary: toStack, secondary: null }
             : { primary: includeAction, secondary: seeSheet }
         : screen === "medicamento"
-          ? { primary: { label: "Pronto", onClick: () => editRx(null), disabled: !openMedication || !itemComplete(openMedication) }, secondary: null }
+          ? { primary: { label: "Pronto", onClick: () => editRx(null), disabled: !openMedication || !itemReady(openMedication) }, secondary: null }
           : screen === "previa"
             ? { primary: includeAction, secondary: { label: "Voltar a editar", onClick: back } }
             : screen === "emissao"
@@ -910,6 +930,8 @@ export function EmitComposer({
           e.preventDefault();
           return;
         }
+        // Emitindo: o autosave para aqui (um que disparasse agora recriaria o rascunho).
+        draft.stop();
         // O rascunho do navegador vira documento agora (o do banco o servidor apaga).
         if (draft.draftId?.startsWith("local-")) removeLocalDraft(patientId, draft.draftId);
       }}

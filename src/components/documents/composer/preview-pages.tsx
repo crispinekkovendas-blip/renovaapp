@@ -68,6 +68,26 @@ export function prescriptionPages(
   );
 }
 
+/**
+ * Medicamento que ainda não pode sair (dose "___", sem posologia, controle
+ * especial sem quantidade): o "Continuar" espera, e o aviso diz por quê.
+ */
+export function IncompleteNotice({ items }: { items: readonly { index: number; name: string; missing: string }[] }) {
+  if (items.length === 0) return null;
+  return (
+    <div className="rounded-xl bg-amber-50 px-3.5 py-2.5 text-[12px] leading-snug font-semibold text-amber-900 ring-1 ring-amber-300">
+      <p>Complete antes de continuar:</p>
+      <ul className="mt-1 space-y-0.5 font-normal">
+        {items.map((item) => (
+          <li key={item.index}>
+            {item.index + 1}) {item.name} — {item.missing}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 /** Tarja preta não sai em papel nenhum daqui: aviso acima da página. */
 export function BlockedNotice({ blocked }: { blocked: readonly PrescriptionItem[] }) {
   if (blocked.length === 0) return null;

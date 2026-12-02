@@ -2,6 +2,7 @@ import type { Document } from "@/lib/documents";
 import { validationHost } from "@/lib/documents";
 import { fmtDate, fmtDateLong } from "@/lib/format";
 import { FitWidth } from "@/components/fit-width";
+import { BUYER_FIELDS, SUPPLIER_FIELDS } from "@/lib/controlled-rx";
 
 /** 210mm em px CSS (96 dpi): a largura natural da folha, que o FitWidth encolhe no celular. */
 const SHEET_PX = (210 / 25.4) * 96;
@@ -26,6 +27,8 @@ export interface SheetPatient {
   name: string;
   cpf: string | null;
   social_name?: string | null;
+  /** Só o Controle Especial mostra (o endereço vem escrito à mão). */
+  city?: string | null;
 }
 
 export interface SheetProfessional {
@@ -41,7 +44,7 @@ export interface DocumentSheetProps {
   document: SheetDocument;
   patient: SheetPatient;
   professional: SheetProfessional;
-  clinic: { name: string; line: string };
+  clinic: { name: string; line: string; address?: string; phone?: string };
   /** `https://<host>/validar/<code>` — vai no QR e, como host, no texto. */
   validationUrl: string;
   /** SVG inline de `qrSvg(validationUrl)`; null mostra só o código. */
@@ -58,6 +61,26 @@ export interface DocumentSheetProps {
   titleSuffix?: string | null;
   /** Linhas acima da assinatura (a declaração de uso pessoal da receita bilíngue). */
   notes?: readonly string[];
+  /**
+   * Receituário de Controle Especial (Anexo XVII da Portaria SVS/MS 344/98):
+   * endereço do paciente e do emitente e, no pé, comprador e fornecedor — o
+   * mesmo do PDF (src/lib/controlled-rx.ts).
+   */
+  controlled?: boolean;
+}
+
+/** Uma linha para preencher à mão, com o rótulo à esquerda. */
+function FillLine({ label, value, className = "" }: { label: string; value?: string | null; className?: string }) {
+  return (
+    <p className={`flex items-end gap-1.5 ${className}`}>
+      <span className="shrink-0 text-[11px] text-pine-900/60">{label}:</span>
+      {value ? (
+        <span className="min-w-0 flex-1 border-b border-transparent text-sm">{value}</span>
+      ) : (
+        <span className="min-w-0 flex-1 border-b border-pine-900/40">&nbsp;</span>
+      )}
+    </p>
+  );
 }
 
 /**
@@ -119,6 +142,7 @@ export function DocumentSheet({
   viaLabel = null,
   titleSuffix = null,
   notes = [],
+  controlled = false,
 }: DocumentSheetProps) {
   const host = validationHost(validationUrl);
   const socialName = patient.social_name?.trim() || null;
@@ -173,6 +197,18 @@ export function DocumentSheet({
         <p>
           <span className="font-bold">Data:</span> {fmtDateLong(document.issued_at)}
         </p>
+        {controlled ? (
+          <div className="space-y-2 pt-2">
+            <div className="flex gap-4">
+              <FillLine label="Endereço do paciente" className="flex-1" />
+              <FillLine label="Cidade" value={patient.city} className="w-48" />
+            </div>
+            <FillLine
+              label="Endereço e telefone do emitente"
+              value={[clinic.address, clinic.phone].filter(Boolean).join(" · ") || null}
+            />
+          </div>
+        ) : null}
       </div>
 
       <div className="mt-10 flex-1">
@@ -184,6 +220,26 @@ export function DocumentSheet({
           {notes.map((note) => (
             <p key={note}>{note}</p>
           ))}
+        </div>
+      ) : null}
+
+      {controlled ? (
+        <div className="mt-8 grid grid-cols-[3fr_2fr] gap-3 text-xs">
+          <div className="space-y-2 rounded border border-pine-900/25 p-3">
+            <p className="text-[11px] font-bold uppercase tracking-[0.08em]">Identificação do comprador</p>
+            {BUYER_FIELDS.map((fields) => (
+              <div key={fields.join()} className="flex gap-3">
+                {fields.map((field) => (
+                  <FillLine key={field} label={field} className={field === "UF" ? "w-16" : "flex-1"} />
+                ))}
+              </div>
+            ))}
+          </div>
+          <div className="flex flex-col justify-between rounded border border-pine-900/25 p-3">
+            <p className="text-[11px] font-bold uppercase tracking-[0.08em]">Identificação do fornecedor</p>
+            <div className="mt-8 border-t border-pine-900/40 pt-1 text-[11px] text-pine-900/60">{SUPPLIER_FIELDS[0]}</div>
+            <p className="mt-3 text-[11px] text-pine-900/60">{SUPPLIER_FIELDS[1]}: ____/____/________</p>
+          </div>
         </div>
       ) : null}
 

@@ -32,6 +32,8 @@ const ERRO_MESSAGE: Record<string, string> = {
   permissao: "Só o profissional que assinou (ou o administrador) pode revogar ou duplicar este documento.",
   migracao: "Rode a migração 2026-09-09 antes de emitir documentos.",
   codigo: "Não deu para gerar um código único agora. Tente de novo.",
+  receituario:
+    "Esta receita não foi duplicada: tem medicamento que não sai como está (dose em branco, controle especial sem quantidade, tarja preta ou receita simples e controlada no mesmo papel). Use “Renovar” na ficha para abrir, corrigir e emitir.",
 };
 
 /**
@@ -74,7 +76,7 @@ export default async function DocumentPage({
     rqe: doc.professional_rqe,
     signature_image: doc.professional_signature_image,
   };
-  const sheetPatient = { name: doc.patient_name, cpf: doc.patient_cpf, social_name: doc.patient_social_name };
+  const sheetPatient = { name: doc.patient_name, cpf: doc.patient_cpf, social_name: doc.patient_social_name, city: doc.patient_city };
 
   const firstName = patientFirstName({ name: doc.patient_name, social_name: doc.patient_social_name });
   const whatsapp = waLink(
@@ -108,7 +110,7 @@ export default async function DocumentPage({
             rel="noopener noreferrer"
             className="btn btn-outline"
           >
-            Baixar PDF
+            {doc.revoked_at ? "PDF (revogado)" : "Baixar PDF"}
           </a>
           <form action={toggleShareDocumentAction}>
             <input type="hidden" name="id" value={doc.id} />
@@ -184,6 +186,7 @@ export default async function DocumentPage({
           document={{ ...doc, body: sheets[0].body }}
           titleSuffix={sheets[0].titleSuffix}
           notes={sheets[0].notes}
+          controlled={sheets[0].controlled}
           patient={sheetPatient}
           professional={sheetProfessional}
           clinic={clinic}
@@ -202,6 +205,7 @@ export default async function DocumentPage({
                   viaLabel={sheet.viaLabel}
                   titleSuffix={sheet.titleSuffix}
                   notes={sheet.notes}
+                  controlled={sheet.controlled}
                   patient={sheetPatient}
                   professional={sheetProfessional}
                   clinic={clinic}

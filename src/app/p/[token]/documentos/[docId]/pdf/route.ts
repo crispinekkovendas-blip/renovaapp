@@ -8,12 +8,10 @@ import { getDocument, getClinicHeader } from "@/lib/documents-db";
 import { canPatientSeeDocument, patientDisplayName } from "@/lib/documents";
 import { buildDocumentPdf } from "@/lib/pdf/document-pdf";
 import { styleFromDocumentFields } from "@/lib/sheet-style";
-import { formulaLines } from "@/lib/formulas";
 import { isBilingualDocument } from "@/lib/documents";
 import { logoFor } from "@/lib/sheet-templates-db";
 import { parseItems } from "@/lib/prescription";
-import type { PdfMedication } from "@/lib/pdf/document-pdf";
-import { viasForMedications } from "@/lib/document-print";
+import { pdfPrescription } from "@/lib/document-print";
 import { fmtDate, todayISO } from "@/lib/format";
 import { publicBaseUrl } from "@/lib/marketing-stats";
 
@@ -47,25 +45,9 @@ export async function GET(
 
   const [clinic, base] = await Promise.all([getClinicHeader(), publicBaseUrl()]);
 
-  // A lista estruturada decide duas coisas: quantas vias o papel precisa e se
-  // o corpo sai em blocos de medicamento em vez de texto corrido.
-  let vias = 1;
-  let medications: PdfMedication[] | undefined;
-  if (document.kind === "receituario") {
-    const items = parseItems(safeFields(document.fields).medicamentos);
-    if (items.length > 0) {
-      // O item mais exigente decide (uma lista misturada não pode sair em uma via só).
-      vias = viasForMedications(items);
-      medications = items.map((item) => ({
-        name: item.name,
-        quantity: item.quantity || null,
-        posology: item.posology,
-        route: item.route || null,
-        continuous: item.continuous,
-        formula: formulaLines(item.formula),
-      }));
-    }
-  }
+  // Receituário: a lista estruturada decide quantas vias o papel precisa (o item mais
+  // exigente), se o corpo sai em blocos de medicamento e se leva o pé do Controle Especial.
+  const rx = document.kind === "receituario" ? pdfPrescription(parseItems(safeFields(document.fields).medicamentos)) : null;
 
   // A folha sai com o modelo da emissão (cópia guardada no documento).
   const style = styleFromDocumentFields(document.fields);
@@ -80,8 +62,11 @@ export async function GET(
     date: fmtDate(document.issued_at),
     code: document.code,
     validateUrl: `${base.replace(/\/$/, "")}/validar/${document.code}`,
-    vias,
-    medications,
+    vias: rx?.vias ?? 1,
+    medications: rx?.medications,
+    controlled: rx?.controlled
+      ? { patientCity: document.patient_city ?? null, emitterAddress: clinic.address || null, emitterPhone: clinic.phone || null }
+      : null,
     clinic: { name: clinic.name, line: clinic.line, cnes: clinic.cnes },
     patient: {
       name: patientDisplayName({ name: document.patient_name, social_name: document.patient_social_name }),

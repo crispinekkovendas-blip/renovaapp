@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { saveDraftAction } from "@/lib/actions-drafts";
+import { discardDraftAction, saveDraftAction } from "@/lib/actions-drafts";
 import { draftIsEmpty, serializeDraft } from "@/lib/drafts";
 import type { DraftState } from "@/lib/drafts";
 import { removeLocalDraft, saveLocalDraft } from "@/lib/local-drafts";
@@ -37,10 +37,18 @@ export function useDraft({
   initialId: string | null;
   /** O que está montado agora (pilha, receituário, editor). */
   state: DraftState;
-}): { draftId: string | null; status: DraftStatus; flush(): Promise<void> } {
+}): { draftId: string | null; status: DraftStatus; flush(): Promise<void>; stop(): void; resume(): void } {
   const [draftId, setDraftId] = useState<string | null>(initialId);
   const [status, setStatus] = useState<DraftStatus>({ kind: "idle" });
   const idRef = useRef<string | null>(initialId);
+  /**
+   * Emitindo: o autosave para. Sem isto, um autosave que disparasse enquanto
+   * a emissão viajava (alguns segundos, num servidor frio) recriava o
+   * rascunho da receita já emitida — e dias depois alguém o continuava e
+   * emitia de novo. Só o automático para: fechar (`flush`) sempre guarda, e
+   * se a emissão volta com erro o compositor chama `resume`.
+   */
+  const stoppedRef = useRef(false);
   const stateRef = useRef(state);
   stateRef.current = state;
   const json = serializeDraft(state);
@@ -53,7 +61,10 @@ export function useDraft({
     setDraftId(id);
   }, []);
 
-  const saveNow = useCallback(async () => {
+  /** `auto`: veio do relógio do autosave, não de quem fechou o compositor. */
+  const saveNow = useCallback(async (auto: boolean) => {
+    const halted = () => auto && stoppedRef.current;
+    if (halted()) return;
     const current = stateRef.current;
     const currentJson = serializeDraft(current);
     if (currentJson === savedRef.current) return;
@@ -73,6 +84,12 @@ export function useDraft({
     if (!id?.startsWith("local-")) {
       try {
         const result = await saveDraftAction(patientId, id ? Number(id) : null, currentJson);
+        if (halted()) {
+          // A emissão saiu enquanto este salvamento viajava. Se ele criou uma linha (rascunho
+          // novo, ou o antigo que a emissão já tinha apagado), ela não pode ficar na ficha.
+          if ("id" in result && String(result.id) !== id) void discardDraftAction(patientId, result.id);
+          return;
+        }
         if ("id" in result) {
           setId(String(result.id));
           savedRef.current = currentJson;
@@ -83,22 +100,36 @@ export function useDraft({
         // Rede ou servidor: cai para o navegador logo abaixo.
       }
     }
+    // Emitido no meio do caminho: o rascunho do navegador já foi apagado e não volta.
+    if (halted()) return;
     setId(saveLocalDraft(patientId, id?.startsWith("local-") ? id : null, current));
     savedRef.current = currentJson;
     setStatus({ kind: "saved", at: clock(), where: "navegador" });
   }, [patientId, setId]);
 
-  const flush = useCallback(() => {
-    queue.current = queue.current.then(saveNow, saveNow);
-    return queue.current;
-  }, [saveNow]);
+  const enqueue = useCallback(
+    (auto: boolean) => {
+      const run = () => saveNow(auto);
+      queue.current = queue.current.then(run, run);
+      return queue.current;
+    },
+    [saveNow]
+  );
+  const flush = useCallback(() => enqueue(false), [enqueue]);
 
   // Autosave: alguns segundos depois da última mudança.
   useEffect(() => {
     if (json === savedRef.current) return;
-    const timer = setTimeout(() => void flush(), AUTOSAVE_MS);
+    const timer = setTimeout(() => void enqueue(true), AUTOSAVE_MS);
     return () => clearTimeout(timer);
-  }, [json, flush]);
+  }, [json, enqueue]);
 
-  return { draftId, status, flush };
+  const stop = useCallback(() => {
+    stoppedRef.current = true;
+  }, []);
+  const resume = useCallback(() => {
+    stoppedRef.current = false;
+  }, []);
+
+  return { draftId, status, flush, stop, resume };
 }

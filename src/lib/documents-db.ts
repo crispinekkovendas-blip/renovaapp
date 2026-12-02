@@ -18,6 +18,8 @@ export interface DocumentWithPeople extends Document {
   patient_phone: string | null;
   /** Nome social (migração 2026-09-16); null antes dela ou quando não há. */
   patient_social_name?: string | null;
+  /** Cidade do cadastro (o Controle Especial pede o endereço; o resto é escrito à mão). */
+  patient_city?: string | null;
   professional_name: string;
   professional_council: string;
   professional_specialty: string;
@@ -63,6 +65,7 @@ function withPeople(row: DocumentPeopleRow): DocumentWithPeople {
   return {
     ...doc,
     patient_social_name: optionalText(patient.social_name),
+    patient_city: optionalText(patient.city),
     professional_rqe: optionalText(professional.rqe),
     professional_signature_image: optionalText(professional.signature_image),
   };
@@ -266,6 +269,9 @@ export interface ClinicHeader {
   line: string;
   /** Código CNES do estabelecimento; impresso no receituário. */
   cnes: string;
+  /** Endereço e telefone, separados (o Controle Especial os pede do emitente). */
+  address: string;
+  phone: string;
 }
 
 /** Cabeçalho da folha (e da validação pública). Sem `settings`, o nome genérico. */
@@ -279,8 +285,10 @@ export async function getClinicHeader(): Promise<ClinicHeader> {
       name: settings.clinic_name || "Plataforma Shinmed",
       line: [settings.clinic_address, settings.clinic_phone, settings.clinic_document].filter(Boolean).join(" · "),
       cnes: settings.clinic_cnes ?? "",
+      address: settings.clinic_address ?? "",
+      phone: settings.clinic_phone ?? "",
     };
   } catch {
-    return { name: "Plataforma Shinmed", line: "", cnes: "" };
+    return { name: "Plataforma Shinmed", line: "", cnes: "", address: "", phone: "" };
   }
 }
