@@ -89,6 +89,8 @@ export interface Patient {
   insurance: string | null;
   insurance_number: string | null;
   city: string | null;
+  /** Endereço completo (migração 2026-12-01-endereco-paciente): a Receita de Controle Especial o pede. */
+  address?: string | null;
   notes: string | null;
   allergies?: string | null;
   medications?: string | null;

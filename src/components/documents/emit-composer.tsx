@@ -44,7 +44,16 @@ import type { ComposerStep, ComposerTab } from "@/lib/composer-editor";
 import { SCREEN_TITLE, initialScreen, isTextTab, screenAfterType, screenForTab } from "@/lib/composer-screens";
 import { stackStorageKey } from "@/lib/composer-rail";
 import { fmtDate } from "@/lib/format";
-import { blockedItems, itemReady, missingText, serializeItems as serializePrescription } from "@/lib/prescription";
+import {
+  blockedItems,
+  itemReady,
+  kindOf,
+  missingText,
+  parseItems as parsePrescriptionItems,
+  serializeItems as serializePrescription,
+} from "@/lib/prescription";
+import { needsCid } from "@/lib/anvisa-lists";
+import { issuerProblem } from "@/lib/issuer";
 import type { PrescriptionItem } from "@/lib/prescription";
 import { ComposerRail } from "./composer-rail";
 import type { RailDocument, RailPatient } from "./composer-rail";
@@ -118,6 +127,9 @@ export interface EmitComposerProps {
   /** "Endereço · Telefone · CNPJ" e CNES — a prévia desenha o mesmo cabeçalho do PDF. */
   clinicLine?: string | null;
   clinicCnes?: string | null;
+  /** Endereço e telefone da clínica: sem endereço a receita não sai (Lei 5.991/1973, art. 35). */
+  clinicAddress?: string | null;
+  clinicPhone?: string | null;
   /** YYYY-MM-DD */
   today: string;
   memedEnabled: boolean;
@@ -183,6 +195,8 @@ export function EmitComposer({
   clinicName,
   clinicLine,
   clinicCnes,
+  clinicAddress = null,
+  clinicPhone = null,
   today,
   memedEnabled,
   frequentRx,
@@ -317,6 +331,24 @@ export function EmitComposer({
   const [send, setSend] = useState(() => initialSendOptions(patient.phone));
 
   const professional = professionals.find((p) => p.id === professionalId) ?? null;
+
+  // A mesma conferência que a emissão faz no servidor (src/lib/issuer.ts): sem CRM com UF, sem o
+  // endereço do consultório na receita ou, no anabolizante, sem CPF e telefone, o "Emitir" trava e
+  // a revisão diz o que preencher em Configurações.
+  const stackRx = useMemo(
+    () => items.filter((item) => item.kind === "receituario").flatMap((item) => parsePrescriptionItems(item.fields.medicamentos)),
+    [items]
+  );
+  const issuer = professional
+    ? issuerProblem({
+        council: professional.council,
+        clinicAddress,
+        clinicPhone,
+        professionalHasCpf: professional.hasCpf === true,
+        prescription: items.some((item) => item.kind === "receituario"),
+        anabolic: stackRx.some(needsCid),
+      })
+    : null;
 
   // Modelo da folha: o último que este profissional usou neste navegador, senão o padrão.
   const [sheetTemplates, setSheetTemplates] = useState(initialSheetTemplates);
@@ -833,7 +865,7 @@ export function EmitComposer({
                   secondary: { label: "+ Outro documento", onClick: () => go("tipo"), disabled: full },
                 }
               : screen === "revisar"
-                ? { primary: { label: "Emitir e enviar", submit: true }, secondary: { label: "Voltar", onClick: back } }
+                ? { primary: { label: "Emitir e enviar", submit: true, disabled: issuer !== null }, secondary: { label: "Voltar", onClick: back } }
                 : { primary: null, secondary: null };
 
   // Tela 3 — a pilha: o que sai nesta emissão, com reordenar, editar (volta a Montar) e remover.
@@ -859,6 +891,8 @@ export function EmitComposer({
   // Tela 4 — revisar: paciente, data, profissional, envio, folha e (no receituário) a versão bilíngue.
   const reviewScreen = (
     <ReviewStep
+      issuer={issuer}
+      controlledCpf={stackRx.some((item) => kindOf(item) === "controle_especial")}
       patient={patient}
       displayName={displayName}
       professionals={professionals}

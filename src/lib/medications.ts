@@ -17,8 +17,12 @@ import { formFromPresentation, type DosageForm } from "./dosage-form.ts";
 /** Tarja normalizada. O texto da CMED é inconsistente; o nosso vocabulário não. */
 export type Tarja = "livre" | "vermelha" | "vermelha_retida" | "preta" | "desconhecida";
 
-/** Em que documento o medicamento pode ser prescrito. */
-export type ReceiptKind = "simples" | "controle_especial" | "notificacao";
+/**
+ * Em que documento o medicamento pode ser prescrito. A tarja sozinha decide
+ * só a primeira aproximação (`receiptKindFor`); o papel de um item da receita
+ * sai de `receiptKindOf` (anvisa-lists.ts), que olha a lista da ANVISA.
+ */
+export type ReceiptKind = "simples" | "retencao" | "controle_especial" | "notificacao";
 
 export const TARJA_LABEL: Record<Tarja, string> = {
   livre: "Venda livre",
@@ -71,9 +75,15 @@ export function viasFor(kind: ReceiptKind): number {
   return kind === "simples" ? 1 : 2;
 }
 
+/**
+ * O título impresso. "Receita de Controle Especial" é exatamente o que a RDC
+ * 1.000/2025 exige no cabeçalho: sem ele a farmácia deve recusar (Perguntas e
+ * Respostas da ANVISA, 67). Até 01/12/2026 saía "Receituário de Controle Especial".
+ */
 export const RECEIPT_KIND_LABEL: Record<ReceiptKind, string> = {
   simples: "Receituário simples",
-  controle_especial: "Receituário de Controle Especial",
+  retencao: "Receita sujeita à retenção",
+  controle_especial: "Receita de Controle Especial",
   notificacao: "Notificação de Receita",
 };
 
@@ -95,11 +105,11 @@ export function receiptWarning(tarja: Tarja): string | null {
  * Um receituário só pode misturar medicamentos que usem o mesmo documento.
  * Devolve os grupos na ordem em que devem ser impressos.
  */
-export function groupByReceiptKind<T>(items: T[], tarjaOf: (item: T) => Tarja): { kind: ReceiptKind; items: T[] }[] {
-  const order: ReceiptKind[] = ["simples", "controle_especial", "notificacao"];
+export function groupByReceiptKind<T>(items: T[], kindOf: (item: T) => ReceiptKind): { kind: ReceiptKind; items: T[] }[] {
+  const order: ReceiptKind[] = ["simples", "retencao", "controle_especial", "notificacao"];
   const groups = new Map<ReceiptKind, T[]>();
   for (const item of items) {
-    const kind = receiptKindFor(tarjaOf(item));
+    const kind = kindOf(item);
     groups.set(kind, [...(groups.get(kind) ?? []), item]);
   }
   return order.filter((k) => groups.has(k)).map((kind) => ({ kind, items: groups.get(kind)! }));

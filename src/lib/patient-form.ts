@@ -11,6 +11,8 @@ export interface PatientForm {
   insurance: string | null;
   insuranceNumber: string | null;
   city: string | null;
+  /** Rua, número, bairro (migração 2026-12-01): vai na Receita de Controle Especial. */
+  address: string | null;
   notes: string | null;
   /** Uma por linha (ver `lines`). */
   allergies: string | null;
@@ -35,6 +37,7 @@ export function readPatientForm(formData: FormData): PatientForm {
     insurance: optional(formData, "insurance"),
     insuranceNumber: optional(formData, "insurance_number"),
     city: optional(formData, "city"),
+    address: optional(formData, "address")?.slice(0, 300) ?? null,
     notes: optional(formData, "notes"),
     allergies: lines(formData, "allergies"),
     medications: lines(formData, "medications"),

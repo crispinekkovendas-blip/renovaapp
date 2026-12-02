@@ -345,7 +345,8 @@ test("Renovar um receituário refaz o papel a partir da lista, com texto (antes 
   assert.equal(items.length, 1);
   const [item] = items;
   assert.equal(item.kind, "receituario");
-  assert.equal(item.title, "Receituário de Controle Especial");
+  // Antimicrobiano não é Controle Especial (RDC 471/2021): o Renovar corrige o papel antigo.
+  assert.equal(item.title, "Receita sujeita à retenção");
   assert.equal(item.body_auto, "0");
   assert.equal(item.body, "1) Amoxicilina 500 mg — 21 cápsulas\n   Tomar 1 cápsula de 8 em 8 horas por 7 dias. Via oral.");
   assert.equal(JSON.parse(item.fields.medicamentos)[0].name, "Amoxicilina 500 mg");
@@ -361,7 +362,7 @@ test("Renovar refaz a separação legal: uma lista misturada volta em dois papé
     fields: serializeDocumentFields({ template_id: null, fields: rxFields(amoxicilina, dipirona) }),
   };
   const items = seedFromDocument(doc, templates, ctx, sequence());
-  assert.deepEqual(items.map((i) => i.title), ["Receituário simples", "Receituário de Controle Especial"]);
+  assert.deepEqual(items.map((i) => i.title), ["Receituário simples", "Receita sujeita à retenção"]);
   assert.equal(new Set(items.map((i) => i.code)).size, 2);
 });
 

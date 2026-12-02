@@ -9,6 +9,8 @@ export interface ComposerProfessional {
   council: string;
   /** Tem assinatura digitalizada cadastrada (a folha sai assinada e carimbada). */
   hasSignature: boolean;
+  /** Tem CPF completo no cadastro (a receita de anabolizante o pede). Só o sim/não vem ao navegador. */
+  hasCpf?: boolean;
 }
 
 export interface ComposerPatient {

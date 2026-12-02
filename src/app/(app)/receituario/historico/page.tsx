@@ -35,7 +35,8 @@ export default async function HistoricoPage({ searchParams }: { searchParams: Pr
   const med = (query.med ?? "").trim().slice(0, 80);
   const de = ISO.test(query.de ?? "") ? query.de! : "";
   const ate = ISO.test(query.ate ?? "") ? query.ate! : "";
-  const tipo: ReceiptKind | "" = query.tipo === "simples" || query.tipo === "controle_especial" ? query.tipo : "";
+  const tipo: ReceiptKind | "" =
+    query.tipo === "simples" || query.tipo === "retencao" || query.tipo === "controle_especial" ? query.tipo : "";
   const revogadas = query.revogadas === "1";
   const admin = session.role === "admin";
   const prof = admin ? Number(query.prof) || null : null;
@@ -85,6 +86,7 @@ export default async function HistoricoPage({ searchParams }: { searchParams: Pr
           <select name="tipo" defaultValue={tipo} className="input">
             <option value="">Todos</option>
             <option value="simples">Simples</option>
+            <option value="retencao">Retenção (antimicrobiano, GLP-1)</option>
             <option value="controle_especial">Controle especial</option>
           </select>
         </label>

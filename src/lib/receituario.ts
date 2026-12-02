@@ -1,5 +1,6 @@
 import { searchKey } from "./normalize.ts";
-import { receiptKindFor, type ReceiptKind, type Tarja } from "./medications.ts";
+import { type ReceiptKind, type Tarja } from "./medications.ts";
+import { receiptKindOf } from "./anvisa-lists.ts";
 import { formOfItem, type DosageForm } from "./dosage-form.ts";
 import { itemComplete, type PrescriptionItem } from "./prescription.ts";
 
@@ -17,13 +18,13 @@ export interface RxSummary {
   continuous: boolean;
 }
 
-const RECEIPT_WEIGHT: Record<ReceiptKind, number> = { simples: 0, controle_especial: 1, notificacao: 2 };
+const RECEIPT_WEIGHT: Record<ReceiptKind, number> = { simples: 0, retencao: 1, controle_especial: 2, notificacao: 3 };
 
 export function rxSummary(items: readonly PrescriptionItem[]): RxSummary {
   const usable = items.filter(itemComplete);
   let receipt: ReceiptKind = "simples";
   for (const item of usable) {
-    const kind = receiptKindFor(item.tarja);
+    const kind = receiptKindOf(item);
     if (RECEIPT_WEIGHT[kind] > RECEIPT_WEIGHT[receipt]) receipt = kind;
   }
   return { names: usable.map((item) => item.name.trim()), receipt, continuous: usable.some((item) => item.continuous) };
@@ -38,16 +39,20 @@ export function hasMedication(items: readonly PrescriptionItem[], query: string)
 
 /* ---------- Renovações de uso contínuo ---------- */
 
+/** Os papéis que este sistema emite (a Notificação não sai daqui). */
+export type IssuedKind = Exclude<ReceiptKind, "notificacao">;
+
 /**
  * Por quanto tempo a última receita costuma servir. Controle especial vale 30
- * dias da emissão (Portaria SVS/MS 344/98). Para a receita simples de uso
- * contínuo não há prazo nacional único — 180 dias é a praxe das farmácias, e
- * a tela mostra isso como sugestão, nunca como regra.
+ * dias da emissão (Portaria SVS/MS 344/98); a de antimicrobiano, 10 dias (RDC
+ * 471/2021). Para a receita simples de uso contínuo não há prazo nacional
+ * único — 180 dias é a praxe das farmácias, e a tela mostra isso como
+ * sugestão, nunca como regra.
  */
-export const RENEWAL_DAYS: Record<"simples" | "controle_especial", number> = { simples: 180, controle_especial: 30 };
+export const RENEWAL_DAYS: Record<IssuedKind, number> = { simples: 180, retencao: 10, controle_especial: 30 };
 
 /** Com quantos dias de antecedência a renovação passa a aparecer como "vence em breve". */
-export const RENEWAL_WARNING_DAYS: Record<"simples" | "controle_especial", number> = { simples: 30, controle_especial: 7 };
+export const RENEWAL_WARNING_DAYS: Record<IssuedKind, number> = { simples: 30, retencao: 3, controle_especial: 7 };
 
 export interface IssuedRx {
   docId: number;
@@ -70,7 +75,7 @@ export interface Renewal {
   dueAt: string;
   daysLeft: number;
   status: RenewalStatus;
-  receipt: "simples" | "controle_especial";
+  receipt: IssuedKind;
   medications: string[];
 }
 
@@ -98,8 +103,8 @@ export function continuousRenewals(rxs: readonly IssuedRx[], today: string): Ren
   for (const rx of rxs) {
     for (const item of rx.items) {
       if (!item.continuous || !itemComplete(item)) continue;
-      const kind = receiptKindFor(item.tarja);
-      // Tarja preta não sai neste sistema (Notificação de Receita): não há o que renovar aqui.
+      const kind = receiptKindOf(item);
+      // Notificação (tarja preta, retinoide, talidomida) não sai neste sistema: não há o que renovar aqui.
       if (kind === "notificacao") continue;
       const medKey = `${rx.patientId}|${searchKey(item.name)}`;
       if (seen.has(medKey)) continue;
@@ -167,7 +172,7 @@ export function medicationStats(rxs: readonly IssuedRx[], limit = 60): Medicatio
           count: 0,
           patients: 0,
           lastIssuedAt: rx.issuedAt.slice(0, 10),
-          receipt: receiptKindFor(item.tarja),
+          receipt: receiptKindOf(item),
           continuous: false,
           posologies: [],
           form: formOfItem(item),

@@ -7,8 +7,14 @@ import type { SendOptions } from "@/lib/composer-editor";
 import { IconAlert, IconCheck } from "./icons";
 import { KIND_BAR } from "./ui";
 import type { ComposerPatient, ComposerProfessional } from "./types";
+import { ISSUER_MESSAGE } from "@/lib/issuer";
+import type { IssuerProblem } from "@/lib/issuer";
 
 export interface ReviewStepProps {
+  /** O que falta no cadastro do emissor para a farmácia aceitar (`issuerProblem`); trava o "Emitir". */
+  issuer?: IssuerProblem | null;
+  /** Há Receita de Controle Especial na pilha: o CPF (ou passaporte) do paciente vai nela. */
+  controlledCpf?: boolean;
   patient: ComposerPatient;
   displayName: string;
   professionals: ReadonlyArray<ComposerProfessional>;
@@ -33,6 +39,8 @@ export interface ReviewStepProps {
  * <form> da emissão — os `name`s são o contrato com `emitDocumentsAction`.
  */
 export function ReviewStep({
+  issuer = null,
+  controlledCpf = false,
   patient,
   displayName,
   professionals,
@@ -93,7 +101,11 @@ export function ReviewStep({
                       onSendChange((current) => ({ ...current, patientCpf }));
                     }}
                   />
-                  <p className="mt-1 text-[11px] text-pine-900/50">O CPF entra na folha e ajuda quem confere o atestado.</p>
+                  <p className="mt-1 text-[11px] text-pine-900/50">
+                    {controlledCpf
+                      ? "A Receita de Controle Especial pede o CPF (ou o passaporte). Sem ele a linha sai em branco: escreva à mão, ou “não possui”."
+                      : "O CPF entra na folha e ajuda quem confere o atestado."}
+                  </p>
                 </div>
               ) : null}
               {missingPhone ? (
@@ -163,6 +175,14 @@ export function ReviewStep({
               </select>
             </div>
           </div>
+          {issuer ? (
+            <div role="alert" className="flex gap-3 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-900">
+              <IconAlert className="mt-0.5 h-5 w-5 shrink-0" />
+              <p>
+                <span className="font-bold">A farmácia recusaria esta emissão.</span> {ISSUER_MESSAGE[issuer]}
+              </p>
+            </div>
+          ) : null}
           <label className="flex min-h-11 items-center gap-2 text-sm sm:min-h-0">
             <input
               type="checkbox"

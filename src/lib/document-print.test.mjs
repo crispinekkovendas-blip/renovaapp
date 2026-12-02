@@ -23,16 +23,26 @@ const med = (name, tarja, patch = {}) => ({
 });
 const receituario = (items, extra = {}) => ({
   kind: "receituario",
+  title: "Receituário",
   body: "1) texto guardado",
   fields: JSON.stringify({ ...JSON.parse(serializeDocumentFields({ template_id: null, fields: { medicamentos: JSON.stringify(items) } })), ...extra }),
 });
 
 test("controle especial imprime duas folhas, uma por via, com o rótulo da via", () => {
+  const sheets = printSheetsFor(receituario([med("Sertralina 50 mg", "vermelha_retida", { quantity: "2 caixas" })]));
+  assert.deepEqual(sheets.map((s) => s.viaLabel), [...VIA_LABELS]);
+  // O texto é refeito da lista, com a quantidade também por extenso.
+  assert.ok(sheets.every((s) => s.body.startsWith("1) Sertralina 50 mg — 2 (duas) caixas") && s.titleSuffix === null));
+  assert.ok(sheets.every((s) => s.controlled === true && s.notes.length === 0 && s.prescription === true));
+  // O título exato da RDC 1.000/2025, mesmo que o documento tenha sido gravado com o antigo.
+  assert.ok(sheets.every((s) => s.title === "Receita de Controle Especial"));
+});
+
+test("antimicrobiano: duas vias retidas, mas não é Controle Especial (sem comprador, título próprio)", () => {
   const sheets = printSheetsFor(receituario([med("Amoxicilina 500 mg", "vermelha_retida", { quantity: "2 caixas" })]));
   assert.deepEqual(sheets.map((s) => s.viaLabel), [...VIA_LABELS]);
-  // O texto é refeito da lista, com a quantidade também por extenso (Anexo XVII).
-  assert.ok(sheets.every((s) => s.body.startsWith("1) Amoxicilina 500 mg — 2 (duas) caixas") && s.titleSuffix === null));
-  assert.ok(sheets.every((s) => s.controlled === true && s.notes.length === 0));
+  assert.ok(sheets.every((s) => s.controlled === false && s.title === "Receita sujeita à retenção"));
+  assert.equal(sheets[0].body, "1) texto guardado");
 });
 
 test("controle especial no PDF: vias, extenso e o pé do comprador; o simples fica como era", () => {
@@ -48,12 +58,14 @@ test("controle especial no PDF: vias, extenso e o pé do comprador; o simples fi
 
 test("receituário simples e os outros documentos: uma folha, sem rótulo", () => {
   assert.deepEqual(printSheetsFor(receituario([med("Dipirona 500 mg", "livre")])).map((s) => s.viaLabel), [null]);
-  const atestado = printSheetsFor({ kind: "atestado", body: "Atesto.", fields: null });
-  assert.deepEqual(atestado, [{ viaLabel: null, titleSuffix: null, body: "Atesto.", notes: [], controlled: false }]);
+  const atestado = printSheetsFor({ kind: "atestado", title: "Atestado", body: "Atesto.", fields: null });
+  assert.deepEqual(atestado, [
+    { title: "Atestado", viaLabel: null, titleSuffix: null, body: "Atesto.", notes: [], controlled: false, anabolic: false, prescription: false },
+  ]);
   // Receituário simples: o texto guardado vai como está.
   assert.equal(printSheetsFor(receituario([med("Dipirona 500 mg", "livre")]))[0].body, "1) texto guardado");
   // Receituário antigo, sem lista: uma folha com o texto.
-  assert.equal(printSheetsFor({ kind: "receituario", body: "Texto.", fields: null }).length, 1);
+  assert.equal(printSheetsFor({ kind: "receituario", title: "Receituário", body: "Texto.", fields: null }).length, 1);
 });
 
 test("o item mais exigente decide as vias, não o primeiro", () => {

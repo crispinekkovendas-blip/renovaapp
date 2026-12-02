@@ -35,7 +35,9 @@ import {
   renderBody as renderPrescriptionBody,
   serializeItems as serializePrescriptionItems,
 } from "./prescription";
-import { receiptKindFor, receiptWarning } from "./medications";
+import { itemWarning, needsCid, receiptKindOf } from "./anvisa-lists";
+import { councilLine, cpfComplete, issuerProblem } from "./issuer";
+import { legalTitle } from "./document-print";
 import type { Tarja, ReceiptKind } from "./medications";
 import type { DosageForm } from "./dosage-form";
 import { DEFAULT_SHEET_STYLE, normalizeSheetStyle } from "./sheet-style";
@@ -175,7 +177,8 @@ function readIssue(formData: FormData): { issuedAt: string; shared: 0 | 1 } {
 
 interface EmissionContext {
   patientRow: Patient | undefined;
-  professional: { id: number; name: string; council: string } | undefined;
+  /** `council` já é a linha impressa (`councilLine`): o texto livre ou os campos da prescrição digital. */
+  professional: { id: number; name: string; council: string; cpf: string | null } | undefined;
   /** O atendimento pedido, se for deste paciente; senão null. */
   encounterId: number | null;
   clinic: ClinicHeader;
@@ -190,17 +193,28 @@ async function loadEmission(patientId: number, professionalId: number, encounter
   const [patients, professionals, encounters, clinic] = await Promise.all([
     // SELECT * porque `social_name` (migração 2026-09-16) pode ainda não existir: nomeá-la derrubaria a consulta.
     sql<Patient>`SELECT * FROM patients WHERE id = ${patientId}`,
-    sql<{ id: number; name: string; council: string }>`
-      SELECT id, name, council FROM professionals WHERE id = ${professionalId}`,
+    sql<{
+      id: number;
+      name: string;
+      council: string;
+      cpf: string | null;
+      board_code: string | null;
+      board_number: string | null;
+      board_state: string | null;
+    }>`
+      SELECT id, name, council, cpf, board_code, board_number, board_state FROM professionals WHERE id = ${professionalId}`,
     // Só um atendimento deste paciente pode ser vinculado; outro id qualquer é ignorado.
     encounterId
       ? sql<{ id: number }>`SELECT id FROM encounters WHERE id = ${encounterId} AND patient_id = ${patientId}`
       : Promise.resolve([]),
     getClinicHeader(),
   ]);
+  const professional = professionals[0];
   return {
     patientRow: patients[0],
-    professional: professionals[0],
+    professional: professional
+      ? { id: professional.id, name: professional.name, council: councilLine(professional), cpf: professional.cpf }
+      : undefined,
     encounterId: encounters.length > 0 ? encounterId : null,
     clinic,
   };
@@ -236,6 +250,16 @@ export async function createDocumentAction(formData: FormData): Promise<void> {
   ]);
   if (!patientRow) redirect("/pacientes");
   if (!professional) redirect(retry("campos"));
+  // CRM com UF e, na receita, o endereço do consultório: sem eles a farmácia recusa.
+  const issuer = issuerProblem({
+    council: professional.council,
+    clinicAddress: clinic.address,
+    clinicPhone: clinic.phone,
+    professionalHasCpf: cpfComplete(professional.cpf),
+    prescription: kind === "receituario",
+    anabolic: false,
+  });
+  if (issuer) redirect(retry(`emissor_${issuer}`));
   const patient = { name: patientRow.name, cpf: patientRow.cpf, social_name: patientRow.social_name ?? null };
 
   const { template, templateId: storedTemplateId } = pickTemplate(saved, kind, subkind);
@@ -312,6 +336,21 @@ export async function emitDocumentsAction(formData: FormData): Promise<void> {
   if (!professional) redirect(retry("campos"));
   encounterId = emission.encounterId;
 
+  // Antes de gravar qualquer coisa: CRM com UF, o endereço do consultório na receita e, no
+  // anabolizante, CPF e telefone do prescritor. Sem eles a farmácia recusa o papel.
+  const prescribed = items
+    .filter((item) => item.kind === "receituario")
+    .flatMap((item) => parsePrescriptionItems(item.fields.medicamentos));
+  const issuer = issuerProblem({
+    council: professional.council,
+    clinicAddress: clinic.address,
+    clinicPhone: clinic.phone,
+    professionalHasCpf: cpfComplete(professional.cpf),
+    prescription: items.some((item) => item.kind === "receituario"),
+    anabolic: prescribed.some(needsCid),
+  });
+  if (issuer) redirect(retry(`emissor_${issuer}`));
+
   // "Informações faltantes" da revisão: só preenchem o que está vazio no cadastro
   // (o WHERE repete a regra, para o caso de outra tela ter preenchido antes).
   const cpf = str(formData, "patient_cpf").slice(0, 20) || null;
@@ -355,6 +394,7 @@ export async function emitDocumentsAction(formData: FormData): Promise<void> {
       kind: item.kind,
     });
     let body = item.body;
+    let title = item.title.slice(0, 120) || template.title || documentTitle(item.kind, item.subkind);
     if (item.kind === "receituario") {
       const medications = parsePrescriptionItems(item.fields.medicamentos);
       // A mesma regra da tela, de novo aqui: o que chega pode ser de um cliente antigo, de um
@@ -365,6 +405,8 @@ export async function emitDocumentsAction(formData: FormData): Promise<void> {
       // O receituário é a lista: o texto sai dela aqui, igual ao da tela, e não de um modelo
       // (receituário não tem modelo de texto). Só o antigo, sem lista, vai com o texto que veio.
       body = renderPrescriptionBody(medications) || body;
+      // O título é o da lei ("Receita de Controle Especial"), não o que um cliente antigo mandou.
+      title = legalTitle(medications, title);
     } else if (!body || item.body_auto !== "0") {
       body = renderTemplate(template.body, vars);
     }
@@ -375,7 +417,7 @@ export async function emitDocumentsAction(formData: FormData): Promise<void> {
       encounterId,
       kind: item.kind,
       subkind: item.subkind,
-      title: item.title.slice(0, 120) || template.title || documentTitle(item.kind, item.subkind),
+      title,
       body,
       fields: serializeDocumentFields({
         template_id: templateId,
@@ -440,17 +482,24 @@ export async function duplicateDocumentAction(formData: FormData): Promise<void>
   const stored = parseDocumentFields(original.fields);
   // Duplicar copia sem abrir o compositor: uma receita com dose "___" (ou de controle especial
   // sem quantidade) sairia de novo igual. Essa vai pelo "Renovar", que abre para completar.
-  if (original.kind === "receituario" && stored) {
-    const medications = parsePrescriptionItems(stored.fields.medicamentos);
-    if (medications.length > 0 && prescriptionProblem(medications)) redirect(`${page}?erro=receituario`);
-  }
+  const medications = original.kind === "receituario" && stored ? parsePrescriptionItems(stored.fields.medicamentos) : [];
+  if (medications.length > 0 && prescriptionProblem(medications)) redirect(`${page}?erro=receituario`);
+  // A mesma conferência da emissão: CRM com UF, endereço do consultório, CPF e telefone no anabolizante.
+  const clinicNow = await getClinicHeader();
+  const issuer = issuerProblem({
+    council: original.professional_council,
+    clinicAddress: clinicNow.address,
+    clinicPhone: clinicNow.phone,
+    professionalHasCpf: cpfComplete(original.professional_cpf),
+    prescription: original.kind === "receituario",
+    anabolic: medications.some(needsCid),
+  });
+  if (issuer) redirect(`${page}?erro=emissor_${issuer}`);
   let body = original.body;
   let fieldsJson = original.fields;
   if (stored) {
-    const [clinic, saved] = await Promise.all([
-      getClinicHeader(),
-      stored.template_id ? getTemplate(stored.template_id) : Promise.resolve(null),
-    ]);
+    const clinic = clinicNow;
+    const saved = stored.template_id ? await getTemplate(stored.template_id) : null;
     const { template, templateId } = pickTemplate(saved, original.kind, original.subkind);
     const vars = buildTemplateVars({
       patient: {
@@ -485,7 +534,7 @@ export async function duplicateDocumentAction(formData: FormData): Promise<void>
     encounterId: original.encounter_id,
     kind: original.kind,
     subkind: original.subkind,
-    title: original.title,
+    title: legalTitle(medications, original.title),
     body,
     fields: fieldsJson,
     issuedAt: today,
@@ -628,8 +677,8 @@ export async function searchMedicationsAction(
     concentration: hit.concentration,
     form: hit.form,
     tarja: hit.tarja,
-    receipt: receiptKindFor(hit.tarja),
-    warning: receiptWarning(hit.tarja),
+    receipt: receiptKindOf({ name: hit.substance, tarja: hit.tarja, form: hit.form }),
+    warning: itemWarning({ name: hit.substance, tarja: hit.tarja, form: hit.form }),
     brands: hit.brands,
     products: hit.products,
   }));

@@ -2,6 +2,7 @@ import type { ComponentType } from "react";
 import type { PrescriptionDocument, PrescriptionItem } from "@/lib/prescription";
 import type { DocumentPreviewProps, SheetCanvas } from "../document-preview";
 import type { PreviewPage } from "./preview-viewer";
+import { notificationFor } from "@/lib/anvisa-lists";
 
 /**
  * As páginas da prévia, como saem na impressora. No receituário, um papel
@@ -89,12 +90,20 @@ export function IncompleteNotice({ items }: { items: readonly { index: number; n
 }
 
 /** Tarja preta não sai em papel nenhum daqui: aviso acima da página. */
+/**
+ * O que não sai neste sistema, com o talão que cada um pede: tarja preta
+ * (Notificação A ou B), retinoide sistêmico como a isotretinoína (Notificação
+ * Especial para Retinoides) e talidomida.
+ */
 export function BlockedNotice({ blocked }: { blocked: readonly PrescriptionItem[] }) {
   if (blocked.length === 0) return null;
   return (
-    <p className="rounded-xl bg-stone-800 px-3.5 py-2.5 text-[12px] leading-snug font-semibold text-white">
-      {blocked.map((item) => item.name).join(", ")} não {blocked.length === 1 ? "sai" : "saem"} aqui: tarja preta exige
-      Notificação de Receita, o talão numerado da vigilância sanitária.
-    </p>
+    <div className="space-y-1 rounded-xl bg-stone-800 px-3.5 py-2.5 text-[12px] leading-snug font-semibold text-white">
+      {blocked.map((item, i) => (
+        <p key={`${item.name}-${i}`}>
+          {item.name} não sai aqui: exige {notificationFor(item)}.
+        </p>
+      ))}
+    </div>
   );
 }

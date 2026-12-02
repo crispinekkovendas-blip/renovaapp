@@ -95,13 +95,24 @@ export async function createPatientAction(formData: FormData): Promise<void> {
   const p = readPatientForm(formData);
   if (!p.name) redirect("/pacientes/novo?erro=nome");
 
+  // Sem a migração 2026-12-01 o endereço não tem onde ficar: o resto é gravado e a tela avisa.
+  let addressSaved = true;
   const [row] = await firstWithColumns([
     () => sql<{ id: number }>`
       INSERT INTO patients (name, cpf, birth_date, sex, phone, email, insurance, insurance_number, city, notes,
-        allergies, medications, social_name)
+        allergies, medications, social_name, address)
       VALUES (${p.name}, ${p.cpf}, ${p.birthDate}, ${p.sex}, ${p.phone}, ${p.email}, ${p.insurance}, ${p.insuranceNumber},
-        ${p.city}, ${p.notes}, ${p.allergies}, ${p.medications}, ${p.socialName})
+        ${p.city}, ${p.notes}, ${p.allergies}, ${p.medications}, ${p.socialName}, ${p.address})
       RETURNING id`,
+    () => {
+      addressSaved = false;
+      return sql<{ id: number }>`
+        INSERT INTO patients (name, cpf, birth_date, sex, phone, email, insurance, insurance_number, city, notes,
+          allergies, medications, social_name)
+        VALUES (${p.name}, ${p.cpf}, ${p.birthDate}, ${p.sex}, ${p.phone}, ${p.email}, ${p.insurance}, ${p.insuranceNumber},
+          ${p.city}, ${p.notes}, ${p.allergies}, ${p.medications}, ${p.socialName})
+        RETURNING id`;
+    },
     // Sem a migração 2026-09-16: cadastro sem nome social.
     () => sql<{ id: number }>`
       INSERT INTO patients (name, cpf, birth_date, sex, phone, email, insurance, insurance_number, city, notes,
@@ -117,7 +128,7 @@ export async function createPatientAction(formData: FormData): Promise<void> {
       RETURNING id`,
   ]);
   revalidatePath("/", "layout");
-  redirect(`/pacientes/${row.id}?ok=paciente_novo`);
+  redirect(`/pacientes/${row.id}?ok=${p.address && !addressSaved ? "paciente_sem_endereco" : "paciente_novo"}`);
 }
 
 export async function updatePatientAction(formData: FormData): Promise<void> {
@@ -126,13 +137,24 @@ export async function updatePatientAction(formData: FormData): Promise<void> {
   const p = readPatientForm(formData);
   if (!id || !p.name) redirect("/pacientes");
 
+  let addressSaved = true;
   await firstWithColumns([
     () => sql`
       UPDATE patients SET name = ${p.name}, cpf = ${p.cpf}, birth_date = ${p.birthDate}, sex = ${p.sex},
         phone = ${p.phone}, email = ${p.email}, insurance = ${p.insurance}, insurance_number = ${p.insuranceNumber},
         city = ${p.city}, notes = ${p.notes}, allergies = ${p.allergies}, medications = ${p.medications},
-        social_name = ${p.socialName}
+        social_name = ${p.socialName}, address = ${p.address}
       WHERE id = ${id}`,
+    // Sem a migração 2026-12-01: sem o endereço (a tela avisa).
+    () => {
+      addressSaved = false;
+      return sql`
+        UPDATE patients SET name = ${p.name}, cpf = ${p.cpf}, birth_date = ${p.birthDate}, sex = ${p.sex},
+          phone = ${p.phone}, email = ${p.email}, insurance = ${p.insurance}, insurance_number = ${p.insuranceNumber},
+          city = ${p.city}, notes = ${p.notes}, allergies = ${p.allergies}, medications = ${p.medications},
+          social_name = ${p.socialName}
+        WHERE id = ${id}`;
+    },
     // Sem a migração 2026-09-16: sem nome social.
     () => sql`
       UPDATE patients SET name = ${p.name}, cpf = ${p.cpf}, birth_date = ${p.birthDate}, sex = ${p.sex},
@@ -147,7 +169,7 @@ export async function updatePatientAction(formData: FormData): Promise<void> {
       WHERE id = ${id}`,
   ]);
   revalidatePath("/", "layout");
-  redirect(`/pacientes/${id}?ok=paciente_salvo`);
+  redirect(`/pacientes/${id}?ok=${p.address && !addressSaved ? "paciente_sem_endereco" : "paciente_salvo"}`);
 }
 
 /**

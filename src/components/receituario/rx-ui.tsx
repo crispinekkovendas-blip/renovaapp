@@ -7,12 +7,14 @@ import type { RenewalStatus } from "@/lib/receituario";
 
 const RECEIPT_SHORT: Record<ReceiptKind, string> = {
   simples: "Simples",
+  retencao: "Retenção",
   controle_especial: "Controle especial",
   notificacao: "Notificação",
 };
 
 const RECEIPT_STYLE: Record<ReceiptKind, string> = {
   simples: "bg-pine-100 text-pine-800",
+  retencao: "bg-amber-100 text-amber-900",
   controle_especial: "bg-clay-100 text-clay-800",
   notificacao: "bg-slate-800 text-white",
 };

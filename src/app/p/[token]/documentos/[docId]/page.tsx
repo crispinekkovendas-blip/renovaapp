@@ -74,10 +74,19 @@ export default async function HubDocumentPage({
   // O Controle Especial imprime as duas vias, cada uma na sua folha (a farmácia retém a primeira).
   const sheets = printSheetsFor(doc);
   const sheetProps = {
-    patient: { name: doc.patient_name, cpf: doc.patient_cpf, social_name: doc.patient_social_name, city: doc.patient_city },
+    patient: {
+      name: doc.patient_name,
+      cpf: doc.patient_cpf,
+      social_name: doc.patient_social_name,
+      city: doc.patient_city,
+      address: doc.patient_address,
+      birth_date: doc.patient_birth_date,
+      sex: doc.patient_sex,
+    },
     professional: {
       name: doc.professional_name,
       council: doc.professional_council,
+      cpf: doc.professional_cpf,
       specialty: doc.professional_specialty,
       rqe: doc.professional_rqe,
       signature_image: doc.professional_signature_image,
@@ -105,10 +114,12 @@ export default async function HubDocumentPage({
       {sheets.length === 1 ? (
         <DocumentSheet
           {...sheetProps}
-          document={{ ...doc, body: sheets[0].body }}
+          document={{ ...doc, body: sheets[0].body, title: sheets[0].title }}
           titleSuffix={sheets[0].titleSuffix}
           notes={sheets[0].notes}
           controlled={sheets[0].controlled}
+          prescription={sheets[0].prescription}
+          anabolic={sheets[0].anabolic}
         />
       ) : (
         <>
@@ -119,11 +130,13 @@ export default async function HubDocumentPage({
                 <DocumentSheet
                   {...sheetProps}
                   printMode="multi"
-                  document={{ ...doc, body: sheet.body }}
+                  document={{ ...doc, body: sheet.body, title: sheet.title }}
                   viaLabel={sheet.viaLabel}
                   titleSuffix={sheet.titleSuffix}
                   notes={sheet.notes}
                   controlled={sheet.controlled}
+                  prescription={sheet.prescription}
+                  anabolic={sheet.anabolic}
                 />
               </FitWidth>
             ))}

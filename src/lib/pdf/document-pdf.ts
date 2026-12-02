@@ -8,7 +8,7 @@ import { SIGNATURE_LENGTH } from "./sign.ts";
 import { REGULAR_TTF_BASE64 } from "./fonts/regular.ts";
 import { BOLD_TTF_BASE64 } from "./fonts/bold.ts";
 import { BILINGUAL, toSpanish } from "../formulas.ts";
-import { BUYER_FIELDS, SUPPLIER_FIELDS } from "../controlled-rx.ts";
+import { BUYER_FIELDS } from "../controlled-rx.ts";
 import { DEFAULT_SHEET_STYLE, LEGACY_SHEET_STYLE, RULE_HEIGHT, SCALE_FACTOR, hexToRgb01, tint, type SheetStyle } from "../sheet-style.ts";
 
 /**
@@ -86,6 +86,13 @@ export interface PdfClinic {
 export interface PdfPatient {
   name: string;
   cpf?: string | null;
+  /**
+   * Receituário: idade (na data da receita) e sexo, numa segunda linha do
+   * painel — a receita de antimicrobiano os exige (RDC 471/2021). Ausentes,
+   * o painel fica como nos outros documentos.
+   */
+  age?: string | null;
+  sex?: string | null;
 }
 
 export interface PdfProfessional {
@@ -106,6 +113,19 @@ export interface PdfMedication {
   continuous?: boolean;
   /** Fórmula manipulada: as linhas da composição (`formulaLines`). */
   formula?: readonly string[];
+  /** Anabolizante: o CID-10 da doença (Lei 9.965/2000). */
+  cid?: string | null;
+}
+
+/** O que a Receita de Controle Especial leva além da receita simples (ver `controlled`). */
+export interface PdfControlled {
+  /** Endereço completo do cadastro (migração 2026-12-01); sem ele, linha em branco. */
+  patientAddress?: string | null;
+  patientCity?: string | null;
+  emitterAddress?: string | null;
+  emitterPhone?: string | null;
+  /** Anabolizante: CPF do prescritor na identificação do emitente (Lei 9.965/2000). */
+  prescriberCpf?: string | null;
 }
 
 export interface PdfDocumentInput {
@@ -137,16 +157,12 @@ export interface PdfDocumentInput {
   /** Logotipo do modelo (data URL PNG/JPEG), já lido de `settings`. */
   logoImage?: string | null;
   /**
-   * Receituário de Controle Especial (Anexo XVII da Portaria SVS/MS 344/98):
-   * endereço do paciente e do emitente abaixo do paciente e, no pé de cada
-   * via, a identificação do comprador e do fornecedor para a farmácia
-   * preencher. O que o cadastro não tem sai como linha em branco.
+   * Receita de Controle Especial (modelo da RDC 1.000/2025): CPF ou
+   * passaporte e endereço completo do paciente, a identificação do emitente
+   * logo abaixo e, no pé de cada via, a identificação do comprador. O que o
+   * cadastro não tem sai como linha em branco.
    */
-  controlled?: {
-    patientCity?: string | null;
-    emitterAddress?: string | null;
-    emitterPhone?: string | null;
-  } | null;
+  controlled?: PdfControlled | null;
   /**
    * Documento revogado: "REVOGADO" na diagonal e uma faixa no alto de toda
    * página. Antes o PDF de um documento revogado saía limpo, igual a um
@@ -324,14 +340,17 @@ function header(page: PDFPage, fonts: Fonts, input: PdfDocumentInput, viaLabel: 
   // primeira coluna, ganha uma linha só dele, quebrando se preciso, e CPF, data e código descem.
   y -= 22;
   const pad = style.patientPanel === "faixa" ? 16 : 0;
-  const cols = [M + pad, M + 232, M + 352, M + 446];
+  // O código do documento cabe inteiro (com 446 saía "RNV-…"): é o que a farmácia confere.
+  const cols = [M + pad, M + 204, M + 300, M + 376];
   const patientName = safe(input.patient.name);
   const nameFits = fonts.bold.widthOfTextAtSize(patientName, 10) <= cols[1] - cols[0] - 10;
   const nameLines = nameFits
     ? [patientName]
     : wrapText(patientName, W - 2 * pad - 8, (t) => fonts.bold.widthOfTextAtSize(t, 10));
   const nameRow = nameFits ? 0 : 34 + (nameLines.length - 1) * 12;
-  const h = 50 + nameRow;
+  // Receituário: idade e sexo numa segunda linha do painel.
+  const identity = input.patient.age != null || input.patient.sex != null;
+  const h = 50 + nameRow + (identity ? 34 : 0);
   if (style.patientPanel === "faixa") {
     roundedRect(page, M, y - h, W, h, 8, look.panel);
   } else {
@@ -347,11 +366,14 @@ function header(page: PDFPage, fonts: Fonts, input: PdfDocumentInput, viaLabel: 
       while (text.length > 4 && fonts.bold.widthOfTextAtSize(text, 10) > max) text = `${text.slice(0, -2)}…`;
       page.drawText(text, { x: xs[i], y: top - 34, size: 10, font: fonts.bold, color: TINTA });
     });
+  // Controle Especial: o modelo pede "CPF ou passaporte"; sem ele, linha para escrever (ou "não possui").
+  const cpfMissing = Boolean(input.controlled) && !input.patient.cpf?.trim();
   const rest: [string, string][] = [
-    ["CPF", input.patient.cpf || "—"],
+    [input.controlled ? "CPF ou passaporte" : "CPF", input.patient.cpf || (cpfMissing ? "" : "—")],
     ["Data", input.date],
     ["Documento", input.code],
   ];
+  const restXs = nameFits ? cols.slice(1) : [M + pad, M + pad + 170, M + pad + 300];
   if (nameFits) {
     row([["Paciente", input.patient.name], ...rest], cols, y);
   } else {
@@ -359,11 +381,22 @@ function header(page: PDFPage, fonts: Fonts, input: PdfDocumentInput, viaLabel: 
     nameLines.forEach((line, i) => {
       page.drawText(line, { x: cols[0], y: y - 34 - i * 12, size: 10, font: fonts.bold, color: TINTA });
     });
-    row(rest, [M + pad, M + pad + 170, M + pad + 300], y - nameRow);
+    row(rest, restXs, y - nameRow);
+  }
+  if (cpfMissing) blankLine(page, restXs[0], y - nameRow - 36, restXs[1] - restXs[0] - 14);
+  if (identity) {
+    row(
+      [
+        ["Idade", input.patient.age || "—"],
+        ["Sexo", input.patient.sex || "—"],
+      ],
+      [M + pad, M + pad + 120],
+      y - nameRow - 34
+    );
   }
 
   if (!input.controlled) return y - h - 28;
-  return controlledRows(page, fonts, input.controlled, y - h - 18) - 22;
+  return controlledRows(page, fonts, input, input.controlled, y - h - 18) - 22;
 }
 
 /** Linha para preencher à mão, com o rótulo em cima. */
@@ -372,13 +405,21 @@ function blankLine(page: PDFPage, x: number, y: number, w: number) {
 }
 
 /**
- * Controle Especial, logo abaixo do paciente: o endereço do paciente (o
- * cadastro só tem a cidade — o resto é escrito à mão) e o do emitente.
+ * Controle Especial, logo abaixo do paciente: o endereço completo do
+ * paciente (do cadastro, ou linha em branco) e a identificação do emitente —
+ * nome, registro com UF, endereço e telefone (e o CPF, no anabolizante).
  */
-function controlledRows(page: PDFPage, fonts: Fonts, info: NonNullable<PdfDocumentInput["controlled"]>, top: number): number {
+function controlledRows(page: PDFPage, fonts: Fonts, input: PdfDocumentInput, info: PdfControlled, top: number): number {
   const cityX = M + W - 150;
-  label(page, fonts, "Endereço do paciente", M, top - 8);
-  blankLine(page, M, top - 24, cityX - M - 14);
+  label(page, fonts, "Endereço completo do paciente", M, top - 8);
+  const address = info.patientAddress ? printable(fonts.reg, info.patientAddress).trim() : "";
+  if (address) {
+    let text = address;
+    while (text.length > 4 && fonts.reg.widthOfTextAtSize(text, 9) > cityX - M - 14) text = `${text.slice(0, -2)}…`;
+    page.drawText(text, { x: M, y: top - 21, size: 9, font: fonts.reg, color: TINTA });
+  } else {
+    blankLine(page, M, top - 24, cityX - M - 14);
+  }
   label(page, fonts, "Cidade", cityX, top - 8);
   const city = info.patientCity ? printable(fonts.reg, info.patientCity).trim() : "";
   if (city) {
@@ -388,43 +429,50 @@ function controlledRows(page: PDFPage, fonts: Fonts, info: NonNullable<PdfDocume
   }
 
   const y = top - 38;
-  label(page, fonts, "Endereço e telefone do emitente", M, y - 8);
-  const emitter = printable(fonts.reg, [info.emitterAddress, info.emitterPhone].filter(Boolean).join(" · ")).trim();
-  if (emitter) {
-    const lines = wrapText(emitter, W, (t) => fonts.reg.widthOfTextAtSize(t, 9)).slice(0, 2);
-    lines.forEach((line, i) => page.drawText(line, { x: M, y: y - 21 - i * 11, size: 9, font: fonts.reg, color: TINTA }));
-    return y - 24 - (lines.length - 1) * 11;
-  }
-  blankLine(page, M, y - 24, W);
-  return y - 24;
+  label(page, fonts, "Identificação do emitente", M, y - 8);
+  const emitter = printable(
+    fonts.reg,
+    [
+      input.professional.name,
+      input.professional.council,
+      info.prescriberCpf ? `CPF ${info.prescriberCpf}` : null,
+      info.emitterAddress,
+      info.emitterPhone ? `Tel. ${info.emitterPhone}` : null,
+    ]
+      .filter(Boolean)
+      .join(" · ")
+  ).trim();
+  const lines = wrapText(emitter, W, (t) => fonts.reg.widthOfTextAtSize(t, 9)).slice(0, 2);
+  lines.forEach((line, i) => page.drawText(line, { x: M, y: y - 21 - i * 11, size: 9, font: fonts.reg, color: TINTA }));
+  if (info.emitterAddress) return y - 24 - (lines.length - 1) * 11;
+  // Sem o endereço do consultório (receita antiga): linha para escrever à mão.
+  const below = y - 24 - (lines.length - 1) * 11 - 8;
+  label(page, fonts, "Endereço do emitente", M, below - 8);
+  blankLine(page, M, below - 24, W);
+  return below - 24;
 }
 
 /** Altura do bloco de comprador e fornecedor, no pé de cada via do Controle Especial. */
 const CONTROLLED_BLOCK_H = 96;
 
 /**
- * O pé do Controle Especial, acima da assinatura: comprador à esquerda,
- * fornecedor à direita — o que a farmácia preenche ao dispensar.
+ * O pé do Controle Especial, acima da assinatura: a identificação do
+ * comprador, nos campos do modelo oficial (impressão opcional — a farmácia
+ * também pode carimbar no verso). Produto dispensado e estabelecimento vão no
+ * verso, pela farmácia.
  */
 function controlledBlock(page: PDFPage, fonts: Fonts, bottom: number) {
   const top = bottom + CONTROLLED_BLOCK_H;
-  const gap = 14;
-  const leftW = W * 0.6;
-  const rightX = M + leftW + gap;
-  const rightW = W - leftW - gap;
-  page.drawRectangle({ x: M, y: bottom, width: leftW, height: CONTROLLED_BLOCK_H, borderColor: LINHA, borderWidth: 0.8 });
-  page.drawRectangle({ x: rightX, y: bottom, width: rightW, height: CONTROLLED_BLOCK_H, borderColor: LINHA, borderWidth: 0.8 });
+  page.drawRectangle({ x: M, y: bottom, width: W, height: CONTROLLED_BLOCK_H, borderColor: LINHA, borderWidth: 0.8 });
+  page.drawText("IDENTIFICAÇÃO DO COMPRADOR", { x: M + 8, y: top - 13, size: 7.5, font: fonts.bold, color: TINTA });
+  const hint = safe("preenchido na farmácia");
+  page.drawText(hint, { x: M + W - 8 - fonts.reg.widthOfTextAtSize(hint, 7), y: top - 13, size: 7, font: fonts.reg, color: CINZA });
 
-  const title = (text: string, x: number) =>
-    page.drawText(safe(text), { x: x + 8, y: top - 13, size: 7.5, font: fonts.bold, color: TINTA });
-  title("IDENTIFICAÇÃO DO COMPRADOR", M);
-  title("IDENTIFICAÇÃO DO FORNECEDOR", rightX);
-
-  // Cada linha do comprador divide a largura entre os seus campos.
-  const inner = leftW - 16;
+  // Cada linha divide a largura entre os seus campos (a UF é curta).
+  const inner = W - 16;
   BUYER_FIELDS.forEach((fields, row) => {
     const y = top - 30 - row * 17;
-    const widths = fields.length === 3 ? [0.45, 0.15, 0.4] : fields.length === 2 ? [0.5, 0.5] : [1];
+    const widths = fields.length === 2 ? (fields[1] === "UF" ? [0.82, 0.18] : [0.62, 0.38]) : [1];
     let x = M + 8;
     fields.forEach((field, i) => {
       const w = inner * widths[i];
@@ -436,20 +484,6 @@ function controlledBlock(page: PDFPage, fonts: Fonts, bottom: number) {
     });
   });
 
-  // Fornecedor: assinatura (espaço para assinar) e data.
-  const sx = rightX + 8;
-  const sw = rightW - 16;
-  blankLine(page, sx, top - 52, sw);
-  page.drawText(safe(SUPPLIER_FIELDS[0]), { x: sx, y: top - 61, size: 7, font: fonts.reg, color: CINZA });
-  const dateLabel = safe(`${SUPPLIER_FIELDS[1]}`);
-  page.drawText(dateLabel, { x: sx, y: bottom + 12, size: 7, font: fonts.reg, color: CINZA });
-  page.drawText("____/____/________", {
-    x: sx + fonts.reg.widthOfTextAtSize(dateLabel, 7) + 6,
-    y: bottom + 12,
-    size: 8,
-    font: fonts.reg,
-    color: CINZA,
-  });
 }
 
 /** "REVOGADO" na diagonal e a faixa do alto, por cima de tudo, em toda página. */
@@ -583,6 +617,7 @@ function medicationHeight(
   const lines = [
     ...(item.formula ?? []).flatMap((line) => wrap(line, false)),
     ...wrap(sentence, false),
+    ...(item.cid ? wrap(`CID-10: ${item.cid}`, false) : []),
     ...(bilingual ? wrap(toSpanish(sentence), true) : []),
   ];
   const lead = 13 * look.k;

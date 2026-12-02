@@ -1,20 +1,21 @@
 import { numeroPorExtenso } from "./extenso.ts";
 
 /**
- * O que o Receituário de Controle Especial pede além da receita simples
- * (modelo do Anexo XVII da Portaria SVS/MS 344/98): endereço do paciente,
- * endereço e telefone do emitente, a quantidade também por extenso — o que
- * impede trocar "1" por "4" à caneta — e, no pé de cada via, a
- * identificação do comprador e do fornecedor, que a farmácia preenche.
+ * O que a Receita de Controle Especial pede além da receita simples (modelo
+ * da RDC 1.000/2025, versão de 13/03/2026, que substituiu o Anexo XVII da
+ * Portaria SVS/MS 344/98): o título exato "Receita de Controle Especial";
+ * nome, endereço completo e CPF (ou passaporte) do paciente; nome, registro
+ * no conselho com UF e endereço do emitente; a quantidade também por extenso
+ * — o que impede trocar "1" por "4" à caneta — e, no pé de cada via, a
+ * identificação do comprador, de impressão opcional (a farmácia pode
+ * carimbar no verso). Os dados do produto dispensado e do estabelecimento vão
+ * no verso, pela farmácia: não saem na frente.
  *
- * O cadastro do paciente não tem endereço (só cidade): a linha sai em branco
- * para escrever à mão, como os balcões já aceitam. Esta saída ainda precisa
- * do olhar do farmacêutico ou do médico da clínica.
+ * O que o cadastro não tem sai como linha em branco, para escrever à mão.
  */
 
-/** Rótulos do bloco do pé de cada via, na ordem do modelo. */
-export const BUYER_FIELDS = [["Nome"], ["RG", "Órgão emissor"], ["Endereço"], ["Cidade", "UF", "Telefone"]] as const;
-export const SUPPLIER_FIELDS = ["Assinatura do farmacêutico", "Data"] as const;
+/** Rótulos do bloco do comprador, na ordem do modelo oficial (CPF, não RG). */
+export const BUYER_FIELDS = [["Nome completo"], ["CPF ou passaporte", "Telefone"], ["Endereço completo"], ["Cidade", "UF"]] as const;
 
 /** Substantivos femininos comuns na quantidade ("uma caixa", "duas ampolas"); o resto é masculino. */
 const FEMININE = new Set([

@@ -87,6 +87,8 @@ export interface PatientFactsInput {
   insurance: string | null;
   insurance_number: string | null;
   city: string | null;
+  /** Migração 2026-12-01; antes dela não vem. */
+  address?: string | null;
 }
 
 /** Linhas "rótulo → valor" do cartão "Dados do paciente"; só o que está preenchido. */
@@ -99,6 +101,7 @@ export function patientFacts(patient: PatientFactsInput): { label: string; value
     ["E-mail", patient.email],
     ["Convênio", patient.insurance ?? "Particular"],
     ["Carteirinha", patient.insurance_number],
+    ["Endereço", patient.address ?? null],
     ["Cidade", patient.city],
   ];
   return rows.flatMap(([label, value]) => (value ? [{ label, value }] : []));

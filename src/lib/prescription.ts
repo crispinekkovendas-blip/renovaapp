@@ -1,12 +1,5 @@
-import {
-  type Tarja,
-  type ReceiptKind,
-  receiptKindFor,
-  groupByReceiptKind,
-  viasFor,
-  RECEIPT_KIND_LABEL,
-  allergyHits,
-} from "./medications.ts";
+import { type Tarja, type ReceiptKind, groupByReceiptKind, viasFor, RECEIPT_KIND_LABEL, allergyHits } from "./medications.ts";
+import { MAX_CONTROLLED_PER_SHEET, needsCid, notificationFor, receiptKindOf } from "./anvisa-lists.ts";
 import { isDosageForm, type DosageForm } from "./dosage-form.ts";
 import { cleanFormula, formulaLines, formulaSubstances, type Formula } from "./formulas.ts";
 
@@ -63,6 +56,8 @@ export interface PrescriptionItem {
    * médico reconhecer na lista. Só tela: a folha sai com o princípio ativo.
    */
   brands?: string[];
+  /** CID-10 da doença: obrigatório na receita de anabolizante (Lei 9.965/2000). */
+  cid?: string;
 }
 
 export const MAX_PRESCRIPTION_ITEMS = 30;
@@ -80,12 +75,19 @@ export function hasBlankDose(posology: string): boolean {
   return /_{3,}/.test(posology);
 }
 
+/** O papel do item, pela lista da ANVISA (anvisa-lists.ts). */
+export function kindOf(item: PrescriptionItem): ReceiptKind {
+  return receiptKindOf(item);
+}
+
 /**
- * Controle Especial pede a quantidade a dispensar: é o que a farmácia retém e
- * confere. Na receita simples ela ajuda, mas não falta.
+ * Receita retida (Controle Especial, antimicrobiano, GLP-1) pede a quantidade
+ * a dispensar: é o que a farmácia retém e confere. Na receita simples ela
+ * ajuda, mas não falta.
  */
-export function needsQuantity(item: Pick<PrescriptionItem, "tarja">): boolean {
-  return receiptKindFor(item.tarja) === "controle_especial";
+export function needsQuantity(item: PrescriptionItem): boolean {
+  const kind = kindOf(item);
+  return kind === "controle_especial" || kind === "retencao";
 }
 
 /**
@@ -107,7 +109,7 @@ export function itemReady(item: PrescriptionItem): boolean {
   return whatIsMissing(item).length === 0;
 }
 
-export type MissingPart = "medicamento" | "posologia" | "dose" | "quantidade";
+export type MissingPart = "medicamento" | "posologia" | "dose" | "quantidade" | "cid";
 
 export function whatIsMissing(item: PrescriptionItem): MissingPart[] {
   const missing: MissingPart[] = [];
@@ -115,6 +117,7 @@ export function whatIsMissing(item: PrescriptionItem): MissingPart[] {
   if (!item.posology.trim()) missing.push("posologia");
   else if (hasBlankDose(item.posology)) missing.push("dose");
   if (needsQuantity(item) && !item.quantity.trim()) missing.push("quantidade");
+  if (needsCid(item) && !item.cid?.trim()) missing.push("cid");
   return missing;
 }
 
@@ -122,7 +125,8 @@ const MISSING_TEXT: Record<MissingPart, string> = {
   medicamento: "falta o medicamento",
   posologia: "sem posologia",
   dose: "dose em branco (___)",
-  quantidade: "falta a quantidade (controle especial)",
+  quantidade: "falta a quantidade (receita retida)",
+  cid: "falta o CID (anabolizante)",
 };
 
 /** "sem posologia", "dose em branco (___)"… — o que a tela mostra no item que não sai. */
@@ -138,10 +142,12 @@ export function missingText(item: PrescriptionItem): string {
  */
 export function prescriptionProblem(
   items: readonly PrescriptionItem[]
-): "incompleta" | "tarja_preta" | "misturada" | null {
+): "incompleta" | "notificacao" | "misturada" | "excesso" | null {
   if (items.some((item) => !itemReady(item))) return "incompleta";
-  if (items.some((item) => receiptKindFor(item.tarja) === "notificacao")) return "tarja_preta";
-  if (new Set(items.map((item) => receiptKindFor(item.tarja))).size > 1) return "misturada";
+  const kinds = items.map(kindOf);
+  if (kinds.includes("notificacao")) return "notificacao";
+  if (new Set(kinds).size > 1) return "misturada";
+  if (kinds[0] === "controle_especial" && items.length > MAX_CONTROLLED_PER_SHEET) return "excesso";
   return null;
 }
 
@@ -187,9 +193,15 @@ export function parseItems(raw: string | null | undefined): PrescriptionItem[] {
         ...(isDosageForm(r.form) ? { form: r.form } : {}),
         ...(cleanFormula(r.formula) ? { formula: cleanFormula(r.formula) } : {}),
         ...(cleanBrands(r.brands).length ? { brands: cleanBrands(r.brands) } : {}),
+        ...(cleanCid(r.cid) ? { cid: cleanCid(r.cid) } : {}),
       },
     ];
   });
+}
+
+/** "e29.1 " → "E29.1"; texto curto, vem do navegador. */
+export function cleanCid(value: unknown): string {
+  return typeof value === "string" ? value.replace(/\s+/g, "").toUpperCase().slice(0, 8) : "";
 }
 
 /** Até 12 nomes, texto curto — vem do navegador, então é conferido. */
@@ -234,7 +246,9 @@ export function renderItem(item: PrescriptionItem, index: number): string {
     .filter(Boolean)
     .join(". ");
   const composition = formulaLines(item.formula).map((line) => `   ${line}\n`).join("");
-  return `${index + 1}) ${head}\n${composition}   ${details}${details.endsWith(".") ? "" : "."}`;
+  // Anabolizante: o CID vai na receita (Lei 9.965/2000).
+  const cid = item.cid?.trim() ? `\n   CID-10: ${item.cid.trim()}` : "";
+  return `${index + 1}) ${head}\n${composition}   ${details}${details.endsWith(".") ? "" : "."}${cid}`;
 }
 
 /** O corpo de um receituário. Sem itens, string vazia — quem chama decide. */
@@ -263,13 +277,23 @@ export interface PrescriptionDocument {
  */
 export function splitIntoDocuments(items: readonly PrescriptionItem[]): PrescriptionDocument[] {
   const usable = items.filter(itemComplete);
-  return groupByReceiptKind(usable, (item) => item.tarja).map((group) => ({
-    kind: group.kind,
-    label: RECEIPT_KIND_LABEL[group.kind],
-    vias: viasFor(group.kind),
-    items: group.items,
-    body: renderBody(group.items),
-  }));
+  return groupByReceiptKind(usable, kindOf).flatMap((group) =>
+    // Receita de Controle Especial: no máximo 3 substâncias por papel; a quarta abre outro.
+    chunk(group.items, group.kind === "controle_especial" ? MAX_CONTROLLED_PER_SHEET : group.items.length).map((part) => ({
+      kind: group.kind,
+      label: RECEIPT_KIND_LABEL[group.kind],
+      vias: viasFor(group.kind),
+      items: part,
+      body: renderBody(part),
+    }))
+  );
+}
+
+function chunk<T>(list: T[], size: number): T[][] {
+  const step = Math.max(1, size);
+  const out: T[][] = [];
+  for (let i = 0; i < list.length; i += step) out.push(list.slice(i, i + step));
+  return out;
 }
 
 /**
@@ -277,7 +301,7 @@ export function splitIntoDocuments(items: readonly PrescriptionItem[]): Prescrip
  * de Receita, formulário numerado que não se gera em impressora comum.
  */
 export function blockedItems(items: readonly PrescriptionItem[]): PrescriptionItem[] {
-  return items.filter(itemComplete).filter((item) => receiptKindFor(item.tarja) === "notificacao");
+  return items.filter(itemComplete).filter((item) => kindOf(item) === "notificacao");
 }
 
 /** Os documentos que serão realmente emitidos (sem a Notificação de Receita). */
@@ -340,7 +364,7 @@ export function prescriptionWarnings(
     warnings.push({
       item: item.name,
       kind: "bloqueado",
-      message: `${item.name} é tarja preta: exige Notificação de Receita numerada, fornecida pela vigilância sanitária, e não pode sair neste receituário.`,
+      message: `${item.name} exige ${notificationFor(item)} e não pode sair neste receituário.`,
     });
   }
 

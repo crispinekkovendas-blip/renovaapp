@@ -1,3 +1,4 @@
+import { councilLine } from "./issuer";
 import { sql } from "@/lib/db";
 import { parseDocumentFields } from "./documents";
 import { countTemplateUses } from "./composer-tabs";
@@ -20,6 +21,13 @@ export interface DocumentWithPeople extends Document {
   patient_social_name?: string | null;
   /** Cidade do cadastro (o Controle Especial pede o endereço; o resto é escrito à mão). */
   patient_city?: string | null;
+  /** Endereço completo (migração 2026-12-01); null antes dela ou quando não há. */
+  patient_address?: string | null;
+  /** Para a idade e o sexo que a receita de antimicrobiano pede (RDC 471/2021). */
+  patient_birth_date?: string | null;
+  patient_sex?: string | null;
+  /** CPF do prescritor: a receita de anabolizante o pede (Lei 9.965/2000). */
+  professional_cpf?: string | null;
   professional_name: string;
   professional_council: string;
   professional_specialty: string;
@@ -58,6 +66,11 @@ function optionalText(value: unknown): string | null {
   return typeof value === "string" && value.trim() ? value : null;
 }
 
+/** row_to_json devolve a data como "AAAA-MM-DD" (ou com hora): só a data. */
+function isoDate(value: unknown): string | null {
+  return typeof value === "string" && /^\d{4}-\d{2}-\d{2}/.test(value) ? value.slice(0, 10) : null;
+}
+
 function withPeople(row: DocumentPeopleRow): DocumentWithPeople {
   const { patient_json, professional_json, ...doc } = row;
   const patient = parseJsonObject(patient_json);
@@ -66,6 +79,17 @@ function withPeople(row: DocumentPeopleRow): DocumentWithPeople {
     ...doc,
     patient_social_name: optionalText(patient.social_name),
     patient_city: optionalText(patient.city),
+    patient_address: optionalText(patient.address),
+    patient_birth_date: isoDate(patient.birth_date),
+    patient_sex: optionalText(patient.sex),
+    // O registro que a folha imprime: o texto livre, ou os campos de "Dados para prescrição digital".
+    professional_council: councilLine({
+      council: doc.professional_council,
+      board_code: optionalText(professional.board_code),
+      board_number: optionalText(professional.board_number),
+      board_state: optionalText(professional.board_state),
+    }),
+    professional_cpf: optionalText(professional.cpf),
     professional_rqe: optionalText(professional.rqe),
     professional_signature_image: optionalText(professional.signature_image),
   };

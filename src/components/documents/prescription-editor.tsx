@@ -5,8 +5,9 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { searchMedicationsAction } from "@/lib/actions-documents";
 import { ROUTES, emptyItem, itemComplete, itemReady, missingText, prescriptionWarnings, splitIntoDocuments } from "@/lib/prescription";
 import type { PrescriptionItem } from "@/lib/prescription";
-import { RECEIPT_KIND_LABEL, receiptKindFor } from "@/lib/medications";
-import type { Tarja } from "@/lib/medications";
+import { RECEIPT_KIND_LABEL } from "@/lib/medications";
+import { needsCid } from "@/lib/anvisa-lists";
+import type { ReceiptKind, Tarja } from "@/lib/medications";
 import { hasPhrase, phraseGroupsFor, togglePhrase } from "@/lib/posology";
 import { FORM_INFO, formOfItem, quantitySuggestions } from "@/lib/dosage-form";
 import type { DosageForm } from "@/lib/dosage-form";
@@ -101,6 +102,8 @@ interface Hit {
   concentration: string | null;
   form: DosageForm | null;
   tarja: Tarja;
+  /** O papel pela lista da ANVISA (`receiptKindOf`), não só pela tarja. */
+  receipt: ReceiptKind;
   warning: string | null;
   brands: number;
   /** Nomes comerciais à venda (`brandNames`). */
@@ -339,7 +342,7 @@ export function PrescriptionEditor({
                         <BrandLine names={hit.products} max={5} />
                         <span className="block text-[11.5px] text-pine-900/55">
                           {hit.form ? `${FORM_INFO[hit.form].label} · ` : ""}
-                          {RECEIPT_KIND_LABEL[receiptKindFor(hit.tarja)]}
+                          {RECEIPT_KIND_LABEL[hit.receipt]}
                           {hit.brands > 1 ? ` · ${hit.brands} apresentações` : ""}
                         </span>
                       </span>
@@ -471,6 +474,25 @@ export function PrescriptionEditor({
               />
               <QuantityChips item={current.item} onPick={(quantity) => update(current.index, { quantity })} />
             </div>
+            {needsCid(current.item) ? (
+              <div className="sm:col-span-2">
+                <label className="label" htmlFor={`rx-cid-${current.index}`}>
+                  CID-10 da doença
+                </label>
+                <input
+                  className="input"
+                  id={`rx-cid-${current.index}`}
+                  value={current.item.cid ?? ""}
+                  maxLength={8}
+                  autoComplete="off"
+                  placeholder="E29.1"
+                  onChange={(e) => update(current.index, { cid: e.target.value.toUpperCase().replace(/\s+/g, "") })}
+                />
+                <p className="mt-1 text-[11px] text-pine-900/55">
+                  Anabolizante: a receita sai com o CID e o CPF do prescritor (Lei 9.965/2000).
+                </p>
+              </div>
+            ) : null}
             <div>
               <label className="label" htmlFor={`rx-via-${current.index}`}>
                 Via

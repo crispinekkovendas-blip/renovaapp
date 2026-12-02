@@ -151,6 +151,20 @@ function PatientEditForm({ patient }: { patient: Patient }) {
         </div>
       </div>
       <div>
+        <label className="label" htmlFor="edit-address">
+          Endereço (rua, número, bairro)
+        </label>
+        <input
+          className="input"
+          id="edit-address"
+          name="address"
+          autoComplete="off"
+          maxLength={300}
+          defaultValue={patient.address ?? ""}
+        />
+        <p className="mt-1 text-[11px] text-pine-900/50">Vai na Receita de Controle Especial; sem ele, a linha sai em branco.</p>
+      </div>
+      <div>
         <label className="label" htmlFor="edit-city">
           Cidade
         </label>

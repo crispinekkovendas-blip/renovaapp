@@ -9,9 +9,10 @@ import { buildDocumentPdf } from "@/lib/pdf/document-pdf";
 import { normalizeSheetStyle } from "@/lib/sheet-style";
 import { logoFor } from "@/lib/sheet-templates-db";
 import { parseItems } from "@/lib/prescription";
-import { pdfPrescription } from "@/lib/document-print";
+import { patientIdentity, pdfControlled, pdfPrescription } from "@/lib/document-print";
 import { patientDisplayName } from "@/lib/documents";
 import { fmtDate, todayISO } from "@/lib/format";
+import { councilLine } from "@/lib/issuer";
 
 /**
  * O PDF de um documento que **ainda não foi emitido**.
@@ -71,12 +72,18 @@ export async function POST(
       specialty: string;
       rqe: string | null;
       signature_image: string | null;
+      cpf: string | null;
+      board_code: string | null;
+      board_number: string | null;
+      board_state: string | null;
     }>`SELECT * FROM professionals WHERE id = ${professionalId}`,
     getClinicHeader(),
   ]);
   if (!patient) return new NextResponse("Paciente não encontrado.", { status: 404 });
 
-  const rx = draft.kind === "receituario" ? pdfPrescription(parseItems(draft.medicamentos ?? null)) : null;
+  const title = (draft.title ?? "").trim() || "Documento";
+  const rx = draft.kind === "receituario" ? pdfPrescription(parseItems(draft.medicamentos ?? null), title) : null;
+  const today = todayISO();
 
   const style = draft.style ? normalizeSheetStyle(draft.style) : null;
   const logoImage = await logoFor(style);
@@ -85,21 +92,31 @@ export async function POST(
     bilingual: draft.kind === "receituario" && draft.bilingual === true,
     style,
     logoImage,
-    title: (draft.title ?? "").trim() || "Documento",
+    title: rx?.title ?? title,
     body: draft.body ?? "",
     medications: rx?.medications,
     vias: rx?.vias ?? 1,
     controlled: rx?.controlled
-      ? { patientCity: patient.city ?? null, emitterAddress: clinic.address || null, emitterPhone: clinic.phone || null }
+      ? pdfControlled(rx, {
+          patientAddress: patient.address,
+          patientCity: patient.city,
+          clinicAddress: clinic.address,
+          clinicPhone: clinic.phone,
+          professionalCpf: professional?.cpf,
+        })
       : null,
-    date: fmtDate(todayISO()),
+    date: fmtDate(today),
     code: (draft.code ?? "").trim() || "RNV-PREVIA",
     validateUrl: `${base()}/validar/${(draft.code ?? "").trim()}`,
     clinic: { name: clinic.name, line: clinic.line, cnes: clinic.cnes },
-    patient: { name: patientDisplayName(patient), cpf: patient.cpf },
+    patient: {
+      name: patientDisplayName(patient),
+      cpf: patient.cpf,
+      ...(draft.kind === "receituario" ? patientIdentity(patient.birth_date, patient.sex, today) : {}),
+    },
     professional: {
       name: professional?.name ?? "—",
-      council: professional?.council ?? "",
+      council: professional ? councilLine(professional) : "",
       specialty: professional?.specialty ?? null,
       rqe: professional?.rqe ?? null,
       signatureImage: professional?.signature_image ?? null,

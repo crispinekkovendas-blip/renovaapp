@@ -50,6 +50,8 @@ type Text = string | ((extras: Extras) => string);
 const OK: Readonly<Record<string, Text>> = {
   paciente_novo: "Paciente cadastrado.",
   paciente_salvo: "Dados do paciente salvos.",
+  paciente_sem_endereco:
+    "Dados salvos, menos o endereço: o banco ainda não tem o campo. Rode a migração 2026-12-01-endereco-paciente no Supabase.",
   agendado: "Agendamento criado.",
   atendimento: "Atendimento salvo.",
   concluido: ({ valor }) =>

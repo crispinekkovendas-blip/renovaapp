@@ -27,6 +27,7 @@ import { memedConfig } from "@/lib/memed/client";
 import { EmitComposer } from "@/components/documents/emit-composer";
 import { loadLogos, loadSheetTemplates } from "@/lib/sheet-templates-db";
 import { templatesFor } from "@/lib/sheet-style";
+import { councilLine, cpfComplete } from "@/lib/issuer";
 
 /**
  * "Emitir documentos": o compositor de atestado, encaminhamento, laudo e
@@ -81,7 +82,8 @@ export async function EmitScreen({
     // Da assinatura só importa se existe: a imagem (até 300 KB cada) fica no banco. Lida via to_jsonb
     // para não nomear a coluna, que só existe depois da migração 2026-09-16 (ver documents-db.ts).
     sql<ProfessionalOption>`
-      SELECT id, name, council, coalesce(btrim(to_jsonb(p) ->> 'signature_image'), '') <> '' AS has_signature
+      SELECT id, name, council, cpf, board_code, board_number, board_state,
+        coalesce(btrim(to_jsonb(p) ->> 'signature_image'), '') <> '' AS has_signature
       FROM professionals p WHERE active = 1 ORDER BY name`,
     encounterId
       ? sql<Encounter>`SELECT * FROM encounters WHERE id = ${encounterId} AND patient_id = ${patientId}`
@@ -134,7 +136,7 @@ export async function EmitScreen({
   // Sementes da pilha: "Renovar" (?from) e/ou um modelo ou protocolo (?modelo).
   const ctx: RenderContext = {
     patient: { name: patient.name, cpf: patient.cpf, social_name: patient.social_name ?? null },
-    professional: defaultProfessional ? { name: defaultProfessional.name, council: defaultProfessional.council } : null,
+    professional: defaultProfessional ? { name: defaultProfessional.name, council: councilLine(defaultProfessional) } : null,
     clinicName: clinic.name,
     date: today,
   };
@@ -178,8 +180,10 @@ export async function EmitScreen({
           professionals={professionals.map((p) => ({
             id: p.id,
             name: p.name,
-            council: p.council,
+            // O registro como sai na folha: o texto livre ou os campos da prescrição digital.
+            council: councilLine(p),
             hasSignature: p.has_signature,
+            hasCpf: cpfComplete(p.cpf),
           }))}
           defaultProfessionalId={defaultProfessionalId}
           encounterId={encounter?.id ?? null}
@@ -188,6 +192,8 @@ export async function EmitScreen({
           clinicName={clinic.name}
           clinicLine={clinic.line}
           clinicCnes={clinic.cnes}
+          clinicAddress={clinic.address}
+          clinicPhone={clinic.phone}
           today={today}
           memedEnabled={memedConfig() !== null}
           frequentRx={frequentRx}
@@ -225,7 +231,13 @@ export async function EmitScreen({
   );
 }
 
-type ProfessionalOption = Pick<Professional, "id" | "name" | "council"> & { has_signature: boolean };
+type ProfessionalOption = Pick<Professional, "id" | "name" | "council"> & {
+  has_signature: boolean;
+  cpf: string | null;
+  board_code: string | null;
+  board_number: string | null;
+  board_state: string | null;
+};
 
 /** A lista de medicamentos guardada em `document_templates.fields`. */
 function prescriptionFieldOf(fields: string | null): string | null {

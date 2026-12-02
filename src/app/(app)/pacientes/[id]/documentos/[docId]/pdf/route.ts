@@ -8,7 +8,7 @@ import { logoFor } from "@/lib/sheet-templates-db";
 import { fmtDate } from "@/lib/format";
 import { patientDisplayName } from "@/lib/documents";
 import { parseItems } from "@/lib/prescription";
-import { pdfPrescription } from "@/lib/document-print";
+import { patientIdentity, pdfControlled, pdfPrescription } from "@/lib/document-print";
 
 /**
  * O documento em PDF: `/pacientes/1/documentos/12/pdf`.
@@ -37,7 +37,7 @@ export async function GET(
 
   // Receituário: a lista estruturada decide quantas vias o papel precisa (o item mais
   // exigente), se o corpo sai em blocos de medicamento e se leva o pé do Controle Especial.
-  const rx = document.kind === "receituario" ? pdfPrescription(parseItems(safeFields(document.fields).medicamentos)) : null;
+  const rx = document.kind === "receituario" ? pdfPrescription(parseItems(safeFields(document.fields).medicamentos), document.title) : null;
 
   // A folha sai com o modelo da emissão (cópia guardada no documento).
   const style = styleFromDocumentFields(document.fields);
@@ -47,7 +47,8 @@ export async function GET(
     bilingual: document.kind === "receituario" && isBilingualDocument(document.fields),
     style,
     logoImage,
-    title: document.title,
+    // Receituário: o título da lei ("Receita de Controle Especial"), também ao reimprimir uma antiga.
+    title: rx?.title ?? document.title,
     body: document.body,
     date: fmtDate(document.issued_at),
     code: document.code,
@@ -55,7 +56,13 @@ export async function GET(
     vias: rx?.vias ?? 1,
     medications: rx?.medications,
     controlled: rx?.controlled
-      ? { patientCity: document.patient_city ?? null, emitterAddress: clinic.address || null, emitterPhone: clinic.phone || null }
+      ? pdfControlled(rx, {
+          patientAddress: document.patient_address,
+          patientCity: document.patient_city,
+          clinicAddress: clinic.address,
+          clinicPhone: clinic.phone,
+          professionalCpf: document.professional_cpf,
+        })
       : null,
     // Revogado continua abrindo (é registro da clínica), mas carimbado em toda página.
     revoked: document.revoked_at ? { date: fmtDate(document.revoked_at), reason: document.revoke_reason } : null,
@@ -63,6 +70,10 @@ export async function GET(
     patient: {
       name: patientDisplayName({ name: document.patient_name, social_name: document.patient_social_name }),
       cpf: document.patient_cpf,
+      // Receituário: idade (na data da receita) e sexo — a de antimicrobiano os exige.
+      ...(document.kind === "receituario"
+        ? patientIdentity(document.patient_birth_date, document.patient_sex, document.issued_at)
+        : {}),
     },
     professional: {
       name: document.professional_name,

@@ -13,6 +13,7 @@ import { duplicateDocumentAction, revokeDocumentAction, toggleShareDocumentActio
 import { DocumentSheet, PRINT_STYLE_MULTI } from "@/components/documents/document-sheet";
 import { FitWidth } from "@/components/fit-width";
 import { printSheetsFor } from "@/lib/document-print";
+import { ISSUER_ERRORS } from "@/lib/issuer";
 import { PrintButton } from "@/components/print-button";
 import { Feedback } from "@/components/feedback";
 
@@ -33,7 +34,8 @@ const ERRO_MESSAGE: Record<string, string> = {
   migracao: "Rode a migração 2026-09-09 antes de emitir documentos.",
   codigo: "Não deu para gerar um código único agora. Tente de novo.",
   receituario:
-    "Esta receita não foi duplicada: tem medicamento que não sai como está (dose em branco, controle especial sem quantidade, tarja preta ou receita simples e controlada no mesmo papel). Use “Renovar” na ficha para abrir, corrigir e emitir.",
+    "Esta receita não foi duplicada: tem medicamento que não sai como está (dose em branco, receita retida sem quantidade, anabolizante sem CID, item de Notificação de Receita, papéis diferentes juntos ou mais de 3 no Controle Especial). Use “Renovar” na ficha para abrir, corrigir e emitir.",
+  ...ISSUER_ERRORS,
 };
 
 /**
@@ -72,11 +74,20 @@ export default async function DocumentPage({
   const sheetProfessional = {
     name: doc.professional_name,
     council: doc.professional_council,
+    cpf: doc.professional_cpf,
     specialty: doc.professional_specialty,
     rqe: doc.professional_rqe,
     signature_image: doc.professional_signature_image,
   };
-  const sheetPatient = { name: doc.patient_name, cpf: doc.patient_cpf, social_name: doc.patient_social_name, city: doc.patient_city };
+  const sheetPatient = {
+    name: doc.patient_name,
+    cpf: doc.patient_cpf,
+    social_name: doc.patient_social_name,
+    city: doc.patient_city,
+    address: doc.patient_address,
+    birth_date: doc.patient_birth_date,
+    sex: doc.patient_sex,
+  };
 
   const firstName = patientFirstName({ name: doc.patient_name, social_name: doc.patient_social_name });
   const whatsapp = waLink(
@@ -183,10 +194,12 @@ export default async function DocumentPage({
 
       {sheets.length === 1 ? (
         <DocumentSheet
-          document={{ ...doc, body: sheets[0].body }}
+          document={{ ...doc, body: sheets[0].body, title: sheets[0].title }}
           titleSuffix={sheets[0].titleSuffix}
           notes={sheets[0].notes}
           controlled={sheets[0].controlled}
+          prescription={sheets[0].prescription}
+          anabolic={sheets[0].anabolic}
           patient={sheetPatient}
           professional={sheetProfessional}
           clinic={clinic}
@@ -201,11 +214,13 @@ export default async function DocumentPage({
               <FitWidth key={via} width={SHEET_PX} className="print:break-after-page print:last:break-after-auto">
                 <DocumentSheet
                   printMode="multi"
-                  document={{ ...doc, body: sheet.body }}
+                  document={{ ...doc, body: sheet.body, title: sheet.title }}
                   viaLabel={sheet.viaLabel}
                   titleSuffix={sheet.titleSuffix}
                   notes={sheet.notes}
                   controlled={sheet.controlled}
+                  prescription={sheet.prescription}
+                  anabolic={sheet.anabolic}
                   patient={sheetPatient}
                   professional={sheetProfessional}
                   clinic={clinic}

@@ -2,7 +2,8 @@ import type { Document } from "@/lib/documents";
 import { validationHost } from "@/lib/documents";
 import { fmtDate, fmtDateLong } from "@/lib/format";
 import { FitWidth } from "@/components/fit-width";
-import { BUYER_FIELDS, SUPPLIER_FIELDS } from "@/lib/controlled-rx";
+import { BUYER_FIELDS } from "@/lib/controlled-rx";
+import { formatCpf, patientIdentity } from "@/lib/document-print";
 
 /** 210mm em px CSS (96 dpi): a largura natural da folha, que o FitWidth encolhe no celular. */
 const SHEET_PX = (210 / 25.4) * 96;
@@ -27,8 +28,12 @@ export interface SheetPatient {
   name: string;
   cpf: string | null;
   social_name?: string | null;
-  /** Só o Controle Especial mostra (o endereço vem escrito à mão). */
+  /** Só o Controle Especial mostra cidade e endereço (sem endereço, linha para escrever à mão). */
   city?: string | null;
+  address?: string | null;
+  /** Receituário: idade (na data do documento) e sexo. */
+  birth_date?: string | null;
+  sex?: string | null;
 }
 
 export interface SheetProfessional {
@@ -38,6 +43,8 @@ export interface SheetProfessional {
   rqe?: string | null;
   /** data URL (PNG/JPEG) de `professionals.signature_image`. */
   signature_image?: string | null;
+  /** Anabolizante: o CPF do prescritor vai na identificação do emitente. */
+  cpf?: string | null;
 }
 
 export interface DocumentSheetProps {
@@ -62,11 +69,15 @@ export interface DocumentSheetProps {
   /** Linhas acima da assinatura (a declaração de uso pessoal da receita bilíngue). */
   notes?: readonly string[];
   /**
-   * Receituário de Controle Especial (Anexo XVII da Portaria SVS/MS 344/98):
-   * endereço do paciente e do emitente e, no pé, comprador e fornecedor — o
-   * mesmo do PDF (src/lib/controlled-rx.ts).
+   * Receita de Controle Especial (modelo da RDC 1.000/2025): CPF ou
+   * passaporte e endereço completo do paciente, identificação do emitente e,
+   * no pé, o comprador — o mesmo do PDF (src/lib/controlled-rx.ts).
    */
   controlled?: boolean;
+  /** Receituário: idade e sexo no paciente (a receita de antimicrobiano os exige). */
+  prescription?: boolean;
+  /** Anabolizante: CPF do prescritor na identificação do emitente (Lei 9.965/2000). */
+  anabolic?: boolean;
 }
 
 /** Uma linha para preencher à mão, com o rótulo à esquerda. */
@@ -143,11 +154,23 @@ export function DocumentSheet({
   titleSuffix = null,
   notes = [],
   controlled = false,
+  prescription = false,
+  anabolic = false,
 }: DocumentSheetProps) {
   const host = validationHost(validationUrl);
   const socialName = patient.social_name?.trim() || null;
   const signature = professional.signature_image?.trim() || null;
   const multi = printMode === "multi";
+  const identity = prescription ? patientIdentity(patient.birth_date, patient.sex, document.issued_at) : null;
+  const emitter = [
+    professional.name,
+    professional.council,
+    anabolic && professional.cpf ? `CPF ${formatCpf(professional.cpf)}` : null,
+    clinic.address,
+    clinic.phone ? `Tel. ${clinic.phone}` : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
   const sheet = (
     <article
@@ -189,9 +212,18 @@ export function DocumentSheet({
             <span className="font-bold">Nome civil:</span> {patient.name}
           </p>
         ) : null}
-        {patient.cpf ? (
+        {controlled ? (
+          // O modelo pede "CPF ou passaporte": sem ele, linha para escrever (ou "não possui").
+          <FillLine label="CPF ou passaporte" value={patient.cpf} className="max-w-sm text-sm" />
+        ) : patient.cpf ? (
           <p>
             <span className="font-bold">CPF:</span> {patient.cpf}
+          </p>
+        ) : null}
+        {identity ? (
+          <p>
+            <span className="font-bold">Idade:</span> {identity.age}
+            <span className="ml-6 font-bold">Sexo:</span> {identity.sex}
           </p>
         ) : null}
         <p>
@@ -200,13 +232,11 @@ export function DocumentSheet({
         {controlled ? (
           <div className="space-y-2 pt-2">
             <div className="flex gap-4">
-              <FillLine label="Endereço do paciente" className="flex-1" />
+              <FillLine label="Endereço completo do paciente" value={patient.address} className="flex-1" />
               <FillLine label="Cidade" value={patient.city} className="w-48" />
             </div>
-            <FillLine
-              label="Endereço e telefone do emitente"
-              value={[clinic.address, clinic.phone].filter(Boolean).join(" · ") || null}
-            />
+            <FillLine label="Identificação do emitente" value={emitter} />
+            {clinic.address ? null : <FillLine label="Endereço do emitente" />}
           </div>
         ) : null}
       </div>
@@ -224,22 +254,18 @@ export function DocumentSheet({
       ) : null}
 
       {controlled ? (
-        <div className="mt-8 grid grid-cols-[3fr_2fr] gap-3 text-xs">
-          <div className="space-y-2 rounded border border-pine-900/25 p-3">
-            <p className="text-[11px] font-bold uppercase tracking-[0.08em]">Identificação do comprador</p>
-            {BUYER_FIELDS.map((fields) => (
-              <div key={fields.join()} className="flex gap-3">
-                {fields.map((field) => (
-                  <FillLine key={field} label={field} className={field === "UF" ? "w-16" : "flex-1"} />
-                ))}
-              </div>
-            ))}
-          </div>
-          <div className="flex flex-col justify-between rounded border border-pine-900/25 p-3">
-            <p className="text-[11px] font-bold uppercase tracking-[0.08em]">Identificação do fornecedor</p>
-            <div className="mt-8 border-t border-pine-900/40 pt-1 text-[11px] text-pine-900/60">{SUPPLIER_FIELDS[0]}</div>
-            <p className="mt-3 text-[11px] text-pine-900/60">{SUPPLIER_FIELDS[1]}: ____/____/________</p>
-          </div>
+        <div className="mt-8 space-y-2 rounded border border-pine-900/25 p-3 text-xs">
+          <p className="flex justify-between text-[11px] font-bold uppercase tracking-[0.08em]">
+            Identificação do comprador
+            <span className="font-normal normal-case tracking-normal text-pine-900/55">preenchido na farmácia</span>
+          </p>
+          {BUYER_FIELDS.map((fields) => (
+            <div key={fields.join()} className="flex gap-3">
+              {fields.map((field) => (
+                <FillLine key={field} label={field} className={field === "UF" ? "w-20" : "flex-1"} />
+              ))}
+            </div>
+          ))}
         </div>
       ) : null}
 

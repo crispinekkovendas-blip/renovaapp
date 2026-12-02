@@ -55,14 +55,14 @@ test("separa os itens por documento exigido, na ordem de impressão", () => {
     { nome: "Amoxicilina", tarja: "vermelha_retida" },
     { nome: "Paracetamol", tarja: "livre" },
   ];
-  const groups = groupByReceiptKind(items, (i) => i.tarja);
+  const groups = groupByReceiptKind(items, (i) => receiptKindFor(i.tarja));
   assert.deepEqual(groups.map((g) => g.kind), ["simples", "controle_especial", "notificacao"]);
   assert.deepEqual(groups[0].items.map((i) => i.nome), ["Dipirona", "Paracetamol"]);
   assert.deepEqual(groups[1].items.map((i) => i.nome), ["Amoxicilina"]);
 });
 
 test("um receituário só não vira três quando tudo é simples", () => {
-  const groups = groupByReceiptKind([{ t: "vermelha" }, { t: "livre" }], (i) => i.t);
+  const groups = groupByReceiptKind([{ t: "vermelha" }, { t: "livre" }], (i) => receiptKindFor(i.t));
   assert.equal(groups.length, 1);
   assert.equal(groups[0].kind, "simples");
 });

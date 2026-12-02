@@ -76,7 +76,14 @@ export function formulaSubstances(formula: Formula | null | undefined): string[]
 
 export const BILINGUAL = {
   titleSuffix: "Receta médica",
-  labels: { Paciente: "Paciente", CPF: "CPF / Documento", Data: "Data / Fecha", Documento: "Documento" },
+  labels: {
+    Paciente: "Paciente",
+    CPF: "CPF / Documento",
+    Data: "Data / Fecha",
+    Documento: "Documento",
+    Idade: "Idade / Edad",
+    Sexo: "Sexo",
+  },
   declaration: [
     "Medicamento para uso pessoal do paciente acima, na quantidade necessária ao tratamento prescrito.",
     "Medicamento para uso personal del paciente arriba indicado, en la cantidad necesaria para el tratamiento prescrito.",

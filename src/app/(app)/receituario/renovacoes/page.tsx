@@ -92,7 +92,7 @@ export default async function RenovacoesPage({ searchParams }: { searchParams: P
                       {r.patientName}
                     </Link>
                     <RenewalChip status={r.status} />
-                    {r.receipt === "controle_especial" ? <ReceiptChip kind="controle_especial" /> : null}
+                    {r.receipt !== "simples" ? <ReceiptChip kind={r.receipt} /> : null}
                   </p>
                   <p className="mt-0.5 text-sm text-pine-900/75">{r.medications.join(" · ")}</p>
                   <p className="text-xs text-pine-900/55">
@@ -117,9 +117,10 @@ export default async function RenovacoesPage({ searchParams }: { searchParams: P
       )}
 
       <p className="mt-4 text-xs text-pine-900/55">
-        Prazos usados: Receituário de Controle Especial vale {RENEWAL_DAYS.controle_especial} dias da emissão (Portaria
-        SVS/MS 344/98). Receita simples de uso contínuo: {RENEWAL_DAYS.simples} dias, a praxe das farmácias — não é prazo
-        legal único, é só um lembrete. Tarja preta (Notificação de Receita) não entra, porque não é emitida por aqui.
+        Prazos usados: Receita de Controle Especial vale {RENEWAL_DAYS.controle_especial} dias da emissão (Portaria
+        SVS/MS 344/98); receita de antimicrobiano, {RENEWAL_DAYS.retencao} dias (RDC 471/2021). Receita simples de uso
+        contínuo: {RENEWAL_DAYS.simples} dias, a praxe das farmácias — não é prazo legal único, é só um lembrete.
+        Notificação de Receita (tarja preta, retinoides, talidomida) não entra, porque não é emitida por aqui.
       </p>
     </>
   );

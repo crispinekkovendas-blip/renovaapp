@@ -143,6 +143,23 @@ export function NewPatientForm({ error, closeHref }: { error?: string; closeHref
           </div>
         </div>
         <div>
+          <label className="label" htmlFor="address">
+            Endereço (rua, número, bairro)
+          </label>
+          <input
+            className="input"
+            id="address"
+            name="address"
+            autoComplete="off"
+            maxLength={300}
+            enterKeyHint="next"
+            aria-describedby="address-hint"
+          />
+          <p id="address-hint" className="mt-1 text-[11px] text-pine-900/50">
+            Vai na Receita de Controle Especial; sem ele, a linha sai em branco.
+          </p>
+        </div>
+        <div>
           <label className="label" htmlFor="city">
             Cidade
           </label>

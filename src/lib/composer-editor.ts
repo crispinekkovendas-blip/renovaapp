@@ -4,6 +4,7 @@ import { prescriptionToItems, resolveTemplateText } from "./composer.ts";
 import type { ComposerItem, ComposerTemplate } from "./composer.ts";
 import { printableDocuments } from "./prescription.ts";
 import type { PrescriptionDocument, PrescriptionItem } from "./prescription.ts";
+import { ISSUER_ERRORS } from "./issuer.ts";
 
 /**
  * O estado do editor do "Emitir documentos" como funções puras: o reducer
@@ -237,11 +238,17 @@ const EMIT_ERROR_MESSAGE: Record<string, string> = {
   itens: "Nenhum documento chegou para emitir. Inclua pelo menos um e tente de novo.",
   permissao: "Documento médico é emitido pelo profissional (ou pelo administrador). A recepção pode imprimir e enviar os já emitidos.",
   receituario_incompleta:
-    "Um receituário tem medicamento incompleto — dose em branco (___) ou, no controle especial, sem a quantidade. Abra-o em Editar, complete e emita de novo.",
+    "Um receituário tem medicamento incompleto — dose em branco (___), receita retida sem a quantidade ou anabolizante sem o CID. Abra-o em Editar, complete e emita de novo.",
+  receituario_notificacao:
+    "Um receituário tem medicamento que exige Notificação de Receita (tarja preta, retinoide como a isotretinoína, talidomida) — talão numerado que não sai aqui. Abra-o em Editar e tire o item.",
+  // Código de antes de 01/12/2026, para um link antigo ainda dizer o que houve.
   receituario_tarja_preta:
     "Um receituário tem medicamento de tarja preta, que exige a Notificação de Receita numerada e não sai aqui. Abra-o em Editar e tire o item.",
   receituario_misturada:
-    "Um receituário juntou receita simples e de controle especial no mesmo papel. Abra-o em Editar e salve de novo — a receita se separa sozinha.",
+    "Um receituário juntou papéis diferentes (simples, antimicrobiano retido, controle especial) no mesmo papel, e a farmácia recusa. Abra-o em Editar e salve de novo — a receita se separa sozinha.",
+  receituario_excesso:
+    "Uma Receita de Controle Especial passou de 3 medicamentos, o limite por papel. Abra-a em Editar e salve de novo — ela se divide sozinha.",
+  ...ISSUER_ERRORS,
 };
 
 /** O `?erro=` que `emitDocumentsAction` devolve, em português. */

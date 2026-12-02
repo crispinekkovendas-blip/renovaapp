@@ -83,22 +83,23 @@ test("o corpo numera os itens e ignora os incompletos", () => {
 });
 
 /**
- * A regra que mais importa: dipirona e amoxicilina numa consulta são **dois
- * papéis**, não um. Errar aqui é emitir um documento que a farmácia recusa.
+ * A regra que mais importa: dipirona, amoxicilina e sertralina numa consulta
+ * são **três papéis**, não um. Errar aqui é emitir um documento que a
+ * farmácia recusa.
  */
 test("separa a prescrição nos documentos que a lei exige", () => {
   const docs = splitIntoDocuments([
     item({ name: "Dipirona 500 MG", tarja: "vermelha" }),
     item({ name: "Amoxicilina 500 MG", tarja: "vermelha_retida" }),
+    item({ name: "Sertralina 50 MG", tarja: "vermelha_retida" }),
     item({ name: "Paracetamol 750 MG", tarja: "livre" }),
   ]);
-  assert.equal(docs.length, 2);
-  assert.equal(docs[0].kind, "simples");
+  assert.deepEqual(docs.map((d) => d.kind), ["simples", "retencao", "controle_especial"]);
   assert.equal(docs[0].vias, 1);
   assert.deepEqual(docs[0].items.map((i) => i.name), ["Dipirona 500 MG", "Paracetamol 750 MG"]);
-  assert.equal(docs[1].kind, "controle_especial");
-  assert.equal(docs[1].vias, 2);
-  assert.match(docs[1].label, /Controle Especial/);
+  assert.deepEqual([docs[1].label, docs[1].vias], ["Receita sujeita à retenção", 2]);
+  // O título exato que a RDC 1.000/2025 exige — sem ele a farmácia recusa.
+  assert.deepEqual([docs[2].label, docs[2].vias], ["Receita de Controle Especial", 2]);
 });
 
 test("receita só de medicamentos simples sai num documento só", () => {
@@ -181,7 +182,7 @@ test("controle especial pede a quantidade; o simples não", () => {
 test("o servidor recusa receita incompleta, tarja preta ou dois tipos de receita no mesmo papel", () => {
   assert.equal(prescriptionProblem([rxItem()]), null);
   assert.equal(prescriptionProblem([rxItem({ posology: "Tomar ___ gotas" })]), "incompleta");
-  assert.equal(prescriptionProblem([rxItem({ tarja: "preta", quantity: "1 caixa" })]), "tarja_preta");
+  assert.equal(prescriptionProblem([rxItem({ tarja: "preta", quantity: "1 caixa" })]), "notificacao");
   assert.equal(
     prescriptionProblem([rxItem(), rxItem({ name: "Sertralina 50 mg", tarja: "vermelha_retida", quantity: "30 comprimidos" })]),
     "misturada"

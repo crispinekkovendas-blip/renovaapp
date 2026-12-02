@@ -7,6 +7,7 @@ import { buildTemplateVars, defaultFieldValues, renderTemplate } from "@/lib/doc
 import type { DocumentFieldValues, DocumentKind, FieldDef } from "@/lib/documents";
 import { DocumentFields } from "./document-fields";
 import { Feedback } from "@/components/feedback";
+import { ISSUER_ERRORS } from "@/lib/issuer";
 
 /**
  * Formulário de "Novo documento". O tipo e o subtipo vêm da URL (as pílulas
@@ -22,6 +23,7 @@ const ERROR_MESSAGE: Partial<Record<string, string>> = {
   texto: "O texto do documento ficou vazio — escreva alguma coisa antes de emitir.",
   codigo: "Não deu para gerar um código único agora. Tente de novo.",
   permissao: "Documento médico é emitido pelo profissional (ou pelo administrador).",
+  ...ISSUER_ERRORS,
 };
 const ERROR_FALLBACK = "Faltou escolher o profissional.";
 
